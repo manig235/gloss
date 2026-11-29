@@ -8,5 +8,6 @@ import android.app.Application
  */
 object AppInit {
     fun run(app: Application) {
+        io.github.manig235.gloss.ai.AiInit.run(app) // Codex 런타임·분석기·로그인 상태
     }
 }
