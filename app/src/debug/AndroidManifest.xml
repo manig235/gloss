@@ -20,7 +20,7 @@
             android:exported="true"
             android:windowSoftInputMode="adjustResize" />
         <!-- 복습·단어장 시험: adb shell am start -S -n <패키지>/io.github.manig235.gloss.review.ReviewDebugActivity
-             --es cmd seed|review|vocab|due|clear|notify|schedule|reencounter -->
+             문자열 extra "cmd" = seed|review|vocab|due|clear|notify|schedule|reencounter -->
         <activity
             android:name="io.github.manig235.gloss.review.ReviewDebugActivity"
             android:exported="true"
