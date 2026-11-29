@@ -44,7 +44,18 @@ function __glossExtract(phrases) {
 
     var art = null;
     try {
-      art = new Readability(document.cloneNode(true), { charThreshold: 250, keepClasses: false }).parse();
+      var clone = document.cloneNode(true);
+      // Readability 전에 사진 설명·뉴스레터·관련 기사 상자를 뺀다(본문을 통째로 지우지 않게 짧은 것만).
+      var junkSel = 'figcaption,aside,[aria-hidden="true"],[class*="caption" i],[class*="credit" i],' +
+        '[class*="newsletter" i],[class*="promo" i],[class*="related" i],[class*="advert" i],[class*="ad-slot" i],' +
+        '[class*="share" i],[class*="social" i],[data-testid*="newsletter" i],[data-component*="newsletter" i]';
+      out.removed = 0;
+      clone.querySelectorAll(junkSel).forEach(function (e) {
+        if ((e.textContent || '').replace(/\s+/g, ' ').length < 600 && e.tagName !== 'BODY' && e.tagName !== 'ARTICLE' && e.tagName !== 'MAIN') {
+          e.remove(); out.removed++;
+        }
+      });
+      art = new Readability(clone, { charThreshold: 250, keepClasses: false }).parse();
     } catch (e) { out.error = String(e); }
 
     out.title = (art && art.title) || meta('meta[property="og:title"]') || document.title || '';
@@ -54,6 +65,7 @@ function __glossExtract(phrases) {
       ((document.querySelector('time[datetime]') || {}).getAttribute ? document.querySelector('time[datetime]').getAttribute('datetime') : '') || '';
     out.siteName = (art && art.siteName) || meta('meta[property="og:site_name"]') || '';
     out.lang = (art && art.lang) || document.documentElement.lang || '';
+    out.ogType = meta('meta[property="og:type"]').toLowerCase();
     out.length = (art && art.length) || 0;
 
     if (art && art.content) {

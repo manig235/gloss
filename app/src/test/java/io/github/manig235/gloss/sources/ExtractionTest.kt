@@ -93,6 +93,11 @@ class ExtractionTest {
         assertEquals(Verdict.PAYWALL, PaywallDetector.judge(ex(), emptyList(), paidSource = true))
         assertEquals(Verdict.NOT_ARTICLE, PaywallDetector.judge(ex(), listOf("Home"), paidSource = false))
         assertEquals(Verdict.OK, PaywallDetector.judge(ex(), teaser + long1 + long2 + long1, paidSource = false))
+        // 홈페이지: 짧은 제목만 여러 개.
+        val headlines = List(30) { "Headline number $it about something" }
+        assertEquals(Verdict.NOT_ARTICLE, PaywallDetector.judge(ex(), headlines, paidSource = false))
+        assertEquals(Verdict.NOT_ARTICLE, PaywallDetector.judge(ex().copy(ogType = "website"), teaser + long1, false))
+        assertEquals(Verdict.OK, PaywallDetector.judge(ex().copy(ogType = "article"), teaser + long1 + long2 + long1, false))
     }
 
     @Test

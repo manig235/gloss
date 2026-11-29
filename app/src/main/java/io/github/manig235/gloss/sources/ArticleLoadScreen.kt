@@ -324,7 +324,7 @@ private class LoadController(
         val src = sourceFor(here)
         val paragraphs = ex?.let { ParagraphCleaner.clean(it.blocks, it.title) }.orEmpty()
         val verdict = if (ex == null) Verdict.NOT_ARTICLE else PaywallDetector.judge(ex, paragraphs, src?.paid == true)
-        log("extract(auto=$auto) ${hostOf(here ?: "")}: $verdict, ${paragraphs.size} paragraphs, ${paragraphs.sumOf { it.length }} chars, hints=${ex?.hints}, wall=${ex?.wall}, notFree=${ex?.notFree}")
+        log("extract(auto=$auto) ${hostOf(here ?: "")}: $verdict, ${paragraphs.size} paragraphs, ${paragraphs.sumOf { it.length }} chars, hints=${ex?.hints}, wall=${ex?.wall}, notFree=${ex?.notFree} ${ex?.debug}")
         if (verdict == Verdict.OK && ex != null) {
             // 저장은 새 작업에서: 지금 도는 작업이 autoJob·timeoutJob일 수 있어 그걸 취소하면 저장도 멈춘다.
             val auto2 = phase is Phase.Fetching
@@ -342,7 +342,8 @@ private class LoadController(
             phase = Phase.Browse(
                 when {
                     verdict == Verdict.PAYWALL -> Reason.PAYWALL
-                    pageLoading -> Reason.SLOW
+                    // 아직 본문이 안 그려졌을 때만 "늦게 열림"(목록 페이지는 광고 때문에 늘 로딩 중이라 구분).
+                    pageLoading && paragraphs.size < 2 -> Reason.SLOW
                     else -> Reason.NOT_ARTICLE
                 }
             )
@@ -447,6 +448,11 @@ private class LoadController(
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             pageLoading = true
+            // 다른 페이지로 옮기면 "본문 못 찾음" 안내는 낡은 말이 된다 → 기본 안내로.
+            val p = phase
+            if (p is Phase.Browse && (p.reason == Reason.NOT_ARTICLE || p.reason == Reason.SLOW) &&
+                pageUrl != null && url != null && !ArticleUrl.sameArticle(pageUrl!!, url)
+            ) phase = Phase.Browse(Reason.MANUAL)
             pageUrl = url
         }
 
@@ -584,7 +590,7 @@ private fun Banner(reason: Reason, source: Source?) {
         Reason.NOT_ARTICLE -> Triple(
             Icons.Outlined.ErrorOutline,
             "이 페이지에서 기사 본문을 찾지 못했어요",
-            "기사 페이지를 연 뒤 아래 버튼을 눌러 주세요.",
+            "읽고 싶은 기사를 연 뒤 '이 기사 읽기'를 눌러 주세요.",
         )
         Reason.SLOW -> Triple(
             Icons.Outlined.ErrorOutline,
@@ -632,7 +638,7 @@ private fun BottomAction(ctl: LoadController, reason: Reason) {
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         WantedButton(
-            text = if (reason == Reason.MANUAL) "이 기사 읽기" else "본문 가져오기",
+            text = if (reason == Reason.MANUAL || reason == Reason.NOT_ARTICLE) "이 기사 읽기" else "본문 가져오기",
             modifier = Modifier.fillMaxWidth(),
             type = ButtonType.PRIMARY,
             size = ButtonSize.LARGE,

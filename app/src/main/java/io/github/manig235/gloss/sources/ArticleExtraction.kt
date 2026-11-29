@@ -26,6 +26,10 @@ data class Extracted(
     val notFree: Boolean,
     /** 화면에 보이는 유료 벽·로그인 벽 요소가 있다. */
     val wall: Boolean,
+    /** og:type("article", "website" …). 홈·목록 페이지 판별에 쓴다. */
+    val ogType: String? = null,
+    /** 디버그: 스크립트 오류·지운 상자 수. */
+    val debug: String? = null,
 ) {
     companion object {
         /** evaluateJavascript 결과(JSON) → [Extracted]. 실패하면 null. (단위 테스트 대상) */
@@ -49,6 +53,8 @@ data class Extracted(
                 hints = (0 until hints.length()).map { hints.optString(it) },
                 notFree = o.optBoolean("notFree", false),
                 wall = o.optBoolean("wall", false),
+                ogType = str("ogType"),
+                debug = "removed=${o.optInt("removed", -1)} error=${str("error")} first=${blocks.optJSONObject(0)?.optString("x")?.take(60)}",
             )
         }
     }
@@ -180,8 +186,12 @@ object PaywallDetector {
     fun judge(ex: Extracted, paragraphs: List<String>, paidSource: Boolean): Verdict {
         val chars = paragraphs.sumOf { it.length }
         val signal = ex.notFree || ex.wall || ex.hints.isNotEmpty()
+        val avg = if (paragraphs.isEmpty()) 0 else chars / paragraphs.size
+        // 홈·섹션 목록 페이지: 짧은 제목 조각만 잔뜩, 또는 og:type이 article이 아님.
+        val listing = (avg < 80 && chars < 6000) || (ex.ogType != null && ex.ogType != "article" && chars < 3000)
         return when {
             paragraphs.size < 2 || chars < 350 -> if (signal || paidSource) Verdict.PAYWALL else Verdict.NOT_ARTICLE
+            listing && !signal -> Verdict.NOT_ARTICLE
             ex.wall && chars < 3000 -> Verdict.PAYWALL
             ex.notFree && chars < 2000 -> Verdict.PAYWALL
             ex.hints.isNotEmpty() && chars < 1500 -> Verdict.PAYWALL
