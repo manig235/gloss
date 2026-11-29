@@ -24,3 +24,4 @@ captures/
 *.keystore
 *release.properties
 
+.device.lock

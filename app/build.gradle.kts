@@ -48,6 +48,10 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        // 병렬 개발 중 같은 폰에 여러 사본을 나란히 설치하려고 -Pgloss.idSuffix=reader 처럼 접미사를 붙인다.
+        val idSuffix = (findProperty("gloss.idSuffix") as String?).orEmpty()
+        if (idSuffix.isNotEmpty()) applicationIdSuffix = ".$idSuffix"
+        resValue("string", "app_name", if (idSuffix.isEmpty()) "Gloss" else "Gloss·$idSuffix")
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -77,7 +81,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        resValues = true
+    }
 
     packaging {
         jniLibs {
