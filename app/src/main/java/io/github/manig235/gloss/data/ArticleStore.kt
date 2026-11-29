@@ -85,6 +85,14 @@ class ArticleStore(private val db: GlossDb) {
         return id
     }
 
+    /** 누를 때 채운 세부(발음·유의어 등)로 해설을 갱신한다. */
+    fun updateAnnotationInfo(articleId: Long, paragraphIndex: Int, start: Int, end: Int, info: WordInfo) {
+        db.writableDatabase.update("annotations", ContentValues().apply { GlossDb.putWord(this, info) },
+            "article_id=? AND paragraph_idx=? AND start=? AND \"end\"=?",
+            arrayOf(articleId.toString(), paragraphIndex.toString(), start.toString(), end.toString()))
+        db.bumpArticles()
+    }
+
     fun sentences(articleId: Long): List<Sentence> =
         db.readableDatabase.rawQuery("SELECT * FROM sentences WHERE article_id=? ORDER BY paragraph_idx, idx", arrayOf(articleId.toString())).mapAll {
             Sentence(it.long("article_id"), it.int("paragraph_idx"), it.int("idx"), it.int("start"), it.int("end"), it.str("translation_ko"), it.str("explanation_ko"))

@@ -153,7 +153,24 @@ private fun WordSection(p: WordPopup, onKnown: () -> Unit, onRetry: () -> Unit) 
 
     Spacer(Modifier.height(16.dp))
     when {
-        info != null -> WordDetails(info)
+        info != null -> WordDetails(info, p.detailsLoading)
+        p.dict != null -> {
+            // 사전 뜻은 바로. 이 문장에서의 뜻은 AI가 이어서(실패하면 사전 뜻만 남는다).
+            DictMeaning(p.dict)
+            Spacer(Modifier.height(12.dp))
+            if (p.error != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(p.error, style = typo.caption1Regular, color = colors.foregroundNeutralTertiary, modifier = Modifier.weight(1f))
+                    if (!p.needsLogin) WantedTextButton(text = "다시 시도", size = WantedTextButtonSize.SMALL, leadingDrawable = R.drawable.icon_normal_refresh, onClick = onRetry)
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    WantedCircularProgressIndicator(Modifier.size(12.dp), color = colors.foregroundNeutralQuaternary)
+                    Spacer(Modifier.width(6.dp))
+                    Text("이 문장에서의 뜻을 찾고 있어요", style = typo.caption1Regular, color = colors.foregroundNeutralTertiary)
+                }
+            }
+        }
         p.error != null -> Row(verticalAlignment = Alignment.CenterVertically) {
             Text(p.error, style = typo.body2Medium, color = colors.foregroundNegativePrimary, modifier = Modifier.weight(1f))
             if (!p.needsLogin) WantedTextButton(text = "다시 시도", size = WantedTextButtonSize.MEDIUM, leadingDrawable = R.drawable.icon_normal_refresh, onClick = onRetry)
@@ -188,11 +205,43 @@ private fun WordSection(p: WordPopup, onKnown: () -> Unit, onRetry: () -> Unit) 
     }
 }
 
+/** 폰 안 사전 뜻(품사별 한두 줄). */
 @Composable
-private fun WordDetails(info: WordInfo) {
+private fun DictMeaning(entry: io.github.manig235.gloss.dict.DictEntry) {
+    val colors = DesignSystemTheme.colors
+    val typo = DesignSystemTheme.typography
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        entry.senses.take(3).forEachIndexed { i, s ->
+            Row(verticalAlignment = Alignment.Top) {
+                s.pos?.let {
+                    Text(it, style = typo.caption1Medium, color = colors.foregroundNeutralTertiary, modifier = Modifier.padding(top = 3.dp, end = 8.dp))
+                }
+                Text(
+                    s.ko,
+                    style = if (i == 0) typo.headline2Bold else typo.body2Regular,
+                    color = if (i == 0) colors.foregroundNeutralPrimary else colors.foregroundNeutralSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WordDetails(info: WordInfo, detailsLoading: Boolean = false) {
     val colors = DesignSystemTheme.colors
     val typo = DesignSystemTheme.typography
     Text(info.meaningKo, style = typo.title3Bold, color = colors.foregroundNeutralPrimary)
+
+    // 뜻은 먼저, 유의어·반의어·예문은 이어서(불러오는 동안 자리만).
+    if (detailsLoading && !info.hasDetails) {
+        Spacer(Modifier.height(16.dp))
+        WantedSkeletonText(widthRadio = 0.55f, modifier = Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
+        WantedSkeletonText(widthRadio = 0.85f, modifier = Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
+        WantedSkeletonText(widthRadio = 0.6f, modifier = Modifier.height(14.dp))
+        return
+    }
 
     if (info.synonyms.isNotEmpty() || info.antonyms.isNotEmpty()) Spacer(Modifier.height(16.dp))
     if (info.synonyms.isNotEmpty()) WordChips("유의어", info.synonyms)

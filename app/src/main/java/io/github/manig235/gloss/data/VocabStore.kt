@@ -51,6 +51,18 @@ class VocabStore(private val db: GlossDb) {
         }
     }
 
+    /** 카드의 발음·유의어·반의어·예문을 채운다(뜻·형태·복습 상태는 그대로). */
+    fun updateDetails(lemma: String, info: WordInfo) {
+        val n = db.writableDatabase.update("cards", ContentValues().apply {
+            put("ipa", info.ipa)
+            put("synonyms", org.json.JSONArray(info.synonyms).toString())
+            put("antonyms", org.json.JSONArray(info.antonyms).toString())
+            put("example_en", info.exampleEn)
+            put("example_ko", info.exampleKo)
+        }, "lemma=?", arrayOf(lemma))
+        if (n > 0) db.bumpCards()
+    }
+
     /** 단어 팝업의 "아는 단어": 카드를 지운다. */
     fun delete(id: Long) {
         db.writableDatabase.delete("cards", "id=?", arrayOf(id.toString()))

@@ -21,6 +21,12 @@ interface Analyzer {
     /** 미리 분석되지 않은 단어(또는 드래그한 숙어)를 그 자리에서 해설한다. */
     suspend fun lookup(selection: String, sentence: String): WordInfo
 
+    /** 뜻만 빠르게(문맥 뜻·품사·기본형). 발음·유의어 등은 [details]로 이어서 채운다. */
+    suspend fun quickLookup(selection: String, sentence: String): WordInfo = lookup(selection, sentence)
+
+    /** [info]에 발음·유의어·반의어·예문을 채워 돌려준다(뜻은 그대로). */
+    suspend fun details(info: WordInfo, sentence: String): WordInfo = info
+
     /** 문장 구조 해설(팝업 아래 "문장 해설"). 단어를 누를 때 시작한다. */
     suspend fun explainSentence(sentence: String, paragraph: String): String
 }

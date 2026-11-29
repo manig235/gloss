@@ -52,6 +52,19 @@ class CodexAnalyzer(
         }
     }
 
+    override suspend fun quickLookup(selection: String, sentence: String): WordInfo {
+        val sel = selection.trim()
+        if (sel.isEmpty()) throw AnalyzerException("고른 단어가 없어요")
+        return withParseRetry {
+            AnalysisProtocol.parseLookup(run(AnalysisProtocol.quickPrompt(sel, sentence.trim()), AnalysisProtocol.briefItemSchema(), effortSteps = 0, timeoutMs = 60_000), sel)
+        }
+    }
+
+    override suspend fun details(info: WordInfo, sentence: String): WordInfo = withParseRetry {
+        val raw = run(AnalysisProtocol.detailsPrompt(info.lemma, info.meaningKo, sentence.trim()), AnalysisProtocol.detailsSchema(), effortSteps = 0, timeoutMs = 60_000)
+        AnalysisProtocol.mergeDetails(raw, info)
+    }
+
     override suspend fun explainSentence(sentence: String, paragraph: String): String {
         val raw = run(AnalysisProtocol.explainPrompt(sentence.trim(), paragraph), null, effortSteps = 1, timeoutMs = 120_000)
         return AnalysisProtocol.cleanExplanation(raw).ifBlank { throw AnalyzerException("해설을 만들지 못했어요") }

@@ -52,7 +52,10 @@ data class WordInfo(
     val antonyms: List<String> = emptyList(),
     val exampleEn: String? = null,
     val exampleKo: String? = null,
-)
+) {
+    /** 발음·유의어·반의어·예문이 채워졌나(미리 분석은 뜻·품사만 만들고, 나머지는 누를 때 채운다). */
+    val hasDetails: Boolean get() = ipa != null || synonyms.isNotEmpty() || antonyms.isNotEmpty() || exampleEn != null
+}
 
 /** 문단 안에서 [WordInfo]가 붙은 위치. */
 data class Annotation(

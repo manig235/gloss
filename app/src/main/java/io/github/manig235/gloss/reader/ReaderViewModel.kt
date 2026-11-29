@@ -79,6 +79,10 @@ data class WordPopup(
     val error: String? = null,
     val needsLogin: Boolean = false,
     val save: SaveStatus? = null,
+    /** 폰 안 사전의 뜻(누르는 즉시). AI 문맥 뜻이 오기 전·실패했을 때 보여 준다. */
+    val dict: io.github.manig235.gloss.dict.DictEntry? = null,
+    /** 발음·유의어·반의어·예문을 불러오는 중. */
+    val detailsLoading: Boolean = false,
 ) : Popup {
     override val highlight: Span get() = span
 }
@@ -135,7 +139,10 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
     /** 이번 화면에서 이미 "다시 만남"으로 기록한 카드(같은 단어를 여러 번 눌러도 한 번만). */
     private val reencountered: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
+    private val detailJobs = HashMap<Pair<Int, Span>, Deferred<WordInfo>>()
+
     init {
+        viewModelScope.launch(Dispatchers.IO) { io.github.manig235.gloss.dict.Dictionary.warmUp(Graph.app) }
         viewModelScope.launch(Dispatchers.IO) { store.markRead(articleId) }
         viewModelScope.launch {
             combine(Graph.db.articlesVersion, Graph.db.cardsVersion) { a, c -> a to c }
@@ -240,9 +247,11 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
             key = key, paragraphIndex = paragraphIndex, span = span, surface = surface,
             isPhrase = isPhrase || ann?.info?.isPhrase == true, sentence = sentence.span,
             info = ann?.info, preAnalyzed = ann != null,
+            dict = if (ann == null) io.github.manig235.gloss.dict.Dictionary.lookup(surface) else null,
         )
         requestExplanation(sentence)
         if (ann != null) {
+            if (!ann.info.hasDetails) fetchDetails(key, paragraphIndex, span, ann.info, sentence.span)
             viewModelScope.launch {
                 withContext(Dispatchers.IO) { store.logTap(ann.info.lemma, null, true) }
                 saveCard(key, ann.info, paragraphIndex, span, sentence.span, wasDeck)
@@ -304,7 +313,8 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
         val sentenceText = paragraphText(paragraphIndex).substring(sentence.start, sentence.end)
         val lookupKey = paragraphIndex to span
         val deferred = lookups[lookupKey]?.takeIf { it.isActive } ?: viewModelScope.async(Dispatchers.IO) {
-            val raw = Graph.analyzer.lookup(surface, sentenceText)
+            // 뜻만 먼저(빠름). 발음·유의어 등은 fetchDetails가 이어서 채운다.
+            val raw = Graph.analyzer.quickLookup(surface, sentenceText)
             val info = raw.copy(surface = surface, isPhrase = isPhrase || raw.isPhrase)
             store.addAnnotation(Annotation(articleId = articleId, paragraphIndex = paragraphIndex, start = span.start, end = span.end, info = info))
             store.logTap(info.lemma, null, false)
@@ -314,6 +324,7 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
             try {
                 val info = deferred.await()
                 updateWord(key) { it.copy(info = info, error = null) }
+                if (!info.hasDetails) fetchDetails(key, paragraphIndex, span, info, sentence)
                 saveCard(key, info, paragraphIndex, span, sentence, wasDeck)
             } catch (e: CancellationException) {
                 throw e
@@ -325,6 +336,30 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
                         needsLogin = (e as? AnalyzerException)?.needsLogin == true,
                     )
                 }
+            }
+        }
+    }
+
+    /** 발음·유의어·반의어·예문을 불러와 팝업·해설·단어장 카드에 채운다. 실패해도 뜻은 그대로 둔다. */
+    private fun fetchDetails(key: Long, paragraphIndex: Int, span: Span, info: WordInfo, sentence: Span) {
+        val sentenceText = paragraphText(paragraphIndex).substring(sentence.start, sentence.end)
+        val k = paragraphIndex to span
+        updateWord(key) { it.copy(detailsLoading = true) }
+        val job = detailJobs[k]?.takeIf { it.isActive } ?: viewModelScope.async(Dispatchers.IO) {
+            val full = Graph.analyzer.details(info, sentenceText)
+            store.updateAnnotationInfo(articleId, paragraphIndex, span.start, span.end, full)
+            vocab.updateDetails(full.lemma, full)
+            full
+        }.also { detailJobs[k] = it }
+        viewModelScope.launch {
+            try {
+                val full = job.await()
+                updateWord(key) { it.copy(info = full.copy(surface = it.info?.surface ?: full.surface), detailsLoading = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                detailJobs.remove(k)
+                updateWord(key) { it.copy(detailsLoading = false) }
             }
         }
     }

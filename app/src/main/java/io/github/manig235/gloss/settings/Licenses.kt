@@ -16,6 +16,9 @@ internal object Licenses {
     val thirdParty = listOf(
         Notice("Montage (Wanted Design System)", "Wanted Lab", "MIT"),
         Notice("Codex CLI", "OpenAI", "Apache-2.0"),
+        Notice("영한사전: 위키낱말사전(Wiktionary) — kaikki.org 추출", "Wiktionary 기여자", "CC BY-SA 4.0"),
+        Notice("Mozilla Readability.js", "Arc90 Inc · Mozilla", "Apache-2.0"),
+        Notice("흔한 영어 단어 목록 (wikipedia-word-frequency)", "Ilya Semenov", "MIT"),
         Notice("Jetpack Compose · AndroidX", "The Android Open Source Project", "Apache-2.0"),
         Notice("Material Components", "Google", "Apache-2.0"),
         Notice("Kotlin · kotlinx.coroutines", "JetBrains", "Apache-2.0"),

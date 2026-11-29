@@ -254,21 +254,7 @@ private fun ParagraphStatus(state: AnalysisState, onRetry: () -> Unit) {
     val colors = DesignSystemTheme.colors
     Box(Modifier.fillMaxWidth().height(ReaderStyle.paragraphGap), contentAlignment = Alignment.CenterEnd) {
         when (state) {
-            AnalysisState.RUNNING -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                WantedCircularProgressIndicator(Modifier.size(12.dp), color = DesignSystemTheme.colors.foregroundNeutralQuaternary)
-                Text("분석 중", style = DesignSystemTheme.typography.caption1Medium, color = colors.foregroundNeutralQuaternary)
-            }
-            AnalysisState.FAILED -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("분석하지 못했어요", style = DesignSystemTheme.typography.caption1Medium, color = colors.foregroundNeutralTertiary)
-                WantedTextButton(
-                    text = "다시 시도",
-                    size = WantedTextButtonSize.SMALL,
-                    color = WantedTextButtonColor.PRIMARY,
-                    leadingDrawable = R.drawable.icon_normal_refresh,
-                    onClick = onRetry,
-                    modifier = Modifier.padding(start = 6.dp),
-                )
-            }
+            // 분석 중·실패는 사용자에게 보이지 않는다(눌러도 즉석 조회로 뜻이 나온다). 실패한 문단은 다시 열 때 자동으로 다시 분석.
             else -> Unit
         }
     }

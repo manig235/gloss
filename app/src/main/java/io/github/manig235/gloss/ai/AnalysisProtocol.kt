@@ -43,9 +43,6 @@ internal object AnalysisProtocol {
         appendLine("- phrase: true for multi-word expressions.")
         appendLine("- meaningKo: the meaning in THIS sentence as a short Korean gloss (e.g. \"완화하다\", \"부수적 피해\").")
         appendLine("- pos: one of n., v., adj., adv., prep., conj., phrase, idiom.")
-        appendLine("- ipa: American IPA between slashes, or null for long phrases.")
-        appendLine("- synonyms: 2-3 English synonyms for this sense. antonyms: 0-3 (empty if none is natural).")
-        appendLine("- exampleEn: one short new example sentence (not from the article) using the lemma in the same sense. exampleKo: its Korean translation.")
     }
 
     private fun str() = JSONObject().put("type", "string")
@@ -73,12 +70,30 @@ internal object AnalysisProtocol {
         "exampleKo" to nullableStr(),
     ))
 
+    /** 뜻만(미리 분석·빠른 조회). 출력이 짧아 훨씬 빠르다. 나머지는 [detailsSchema]. */
+    fun briefItemSchema(): JSONObject = obj(linkedMapOf(
+        "text" to str(),
+        "occurrence" to JSONObject().put("type", "integer"),
+        "lemma" to str(),
+        "phrase" to JSONObject().put("type", "boolean"),
+        "meaningKo" to str(),
+        "pos" to nullableStr(),
+    ))
+
+    fun detailsSchema(): JSONObject = obj(linkedMapOf(
+        "ipa" to nullableStr(),
+        "synonyms" to strArray(),
+        "antonyms" to strArray(),
+        "exampleEn" to nullableStr(),
+        "exampleKo" to nullableStr(),
+    ))
+
     fun paragraphSchema(): JSONObject = obj(linkedMapOf(
         "sentences" to JSONObject().put("type", "array").put("items", obj(linkedMapOf(
             "i" to JSONObject().put("type", "integer"),
             "ko" to str(),
         ))),
-        "items" to JSONObject().put("type", "array").put("items", itemSchema()),
+        "items" to JSONObject().put("type", "array").put("items", briefItemSchema()),
     ))
 
     /**
@@ -150,6 +165,41 @@ internal object AnalysisProtocol {
         appendLine("- pos: one of n., v., adj., adv., prep., conj., phrase, idiom. ipa: American IPA between slashes, or null for long phrases.")
         appendLine("- synonyms: 2-3 English synonyms for this sense. antonyms: 0-3.")
         appendLine("- exampleEn: one short new example sentence using the lemma in the same sense. exampleKo: its Korean translation.")
+    }
+
+    /** 빠른 조회: 뜻·품사·기본형만. */
+    fun quickPrompt(selection: String, sentence: String): String = buildString {
+        appendLine("Give the meaning of the English expression below as used in this sentence, for a Korean learner.")
+        appendLine("Expression: \"$selection\"")
+        appendLine("Sentence: $sentence")
+        appendLine()
+        appendLine("- text: the expression exactly as given. occurrence: 1.")
+        appendLine("- lemma: dictionary form (for a phrase, its base form, e.g. \"ruled out\" → \"rule out\").")
+        appendLine("- phrase: true if it is a multi-word expression.")
+        appendLine("- meaningKo: the meaning in THIS sentence as a short Korean gloss.")
+        appendLine("- pos: one of n., v., adj., adv., prep., conj., phrase, idiom.")
+    }
+
+    /** 뜻이 정해진 단어의 발음·유의어·반의어·예문. */
+    fun detailsPrompt(lemma: String, meaningKo: String, sentence: String): String = buildString {
+        appendLine("For a Korean learner, give details for the English expression \"$lemma\" in the sense \"$meaningKo\" as used here:")
+        appendLine("Sentence: $sentence")
+        appendLine()
+        appendLine("- ipa: American IPA between slashes, or null for long phrases.")
+        appendLine("- synonyms: 2-3 English synonyms for this sense. antonyms: 0-3 (empty if none is natural).")
+        appendLine("- exampleEn: one short new example sentence (not this one) using it in the same sense. exampleKo: its Korean translation.")
+    }
+
+    /** 세부 답을 [info]에 합친다(뜻·기본형은 그대로). */
+    fun mergeDetails(raw: String, info: WordInfo): WordInfo {
+        val o = JsonRepair.parseObject(raw) ?: throw IllegalArgumentException("JSON 아님")
+        return info.copy(
+            ipa = text(o, "ipa") ?: info.ipa,
+            synonyms = list(o, "synonyms").ifEmpty { info.synonyms },
+            antonyms = list(o, "antonyms").ifEmpty { info.antonyms },
+            exampleEn = text(o, "exampleEn") ?: info.exampleEn,
+            exampleKo = text(o, "exampleKo") ?: info.exampleKo,
+        )
     }
 
     /** 즉석 조회 답 → [WordInfo]. surface는 사용자가 고른 그대로. */
