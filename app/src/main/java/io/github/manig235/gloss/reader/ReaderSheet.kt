@@ -1,0 +1,370 @@
+package io.github.manig235.gloss.reader
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wanted.android.designsystem.R
+import com.wanted.android.wanted.design.actions.button.WantedButton
+import com.wanted.android.wanted.design.actions.button.textbutton.WantedTextButton
+import com.wanted.android.wanted.design.actions.button.textbutton.WantedTextButtonSize
+import com.wanted.android.wanted.design.actions.chip.WantedChip
+import com.wanted.android.wanted.design.actions.chip.WantedChipContract.ChipSize
+import com.wanted.android.wanted.design.actions.chip.WantedChipContract.ChipVariant
+import com.wanted.android.wanted.design.contents.contentbadge.ContentBadgeColor
+import com.wanted.android.wanted.design.contents.contentbadge.ContentBadgeSize
+import com.wanted.android.wanted.design.contents.contentbadge.ContentBadgeType
+import com.wanted.android.wanted.design.contents.contentbadge.WantedContentBadge
+import com.wanted.android.wanted.design.contents.contentbadge.WantedContentBadgeDefaults
+import com.wanted.android.wanted.design.loading.loading.WantedCircularLoading
+import com.wanted.android.wanted.design.loading.loading.WantedCircularProgressIndicator
+import com.wanted.android.wanted.design.loading.skeleton.WantedSkeletonText
+import com.wanted.android.wanted.design.presentation.modal.WantedModalContract.ModalType
+import com.wanted.android.wanted.design.presentation.modal.bottomsheet.WantedBottomSheetDefaults
+import com.wanted.android.wanted.design.presentation.modal.bottomsheet.WantedModalBottomSheet
+import com.wanted.android.wanted.design.theme.DesignSystemTheme
+import com.wanted.android.wanted.design.util.ButtonSize
+import com.wanted.android.wanted.design.util.ButtonType
+import com.wanted.android.wanted.design.util.ButtonVariant
+import io.github.manig235.gloss.data.WordInfo
+
+/**
+ * 단어/숙어/문장 팝업(Montage 바텀시트). 위: 단어 정보, 아래: "문장 해설"(짧은 해석 + 구조 해설).
+ * 닫히는 애니메이션 동안에도 내용이 남아 있도록 마지막 팝업을 기억해 둔다.
+ */
+@Composable
+fun ReaderSheet(popup: Popup?, vm: ReaderViewModel) {
+    var last by remember { mutableStateOf<Popup?>(null) }
+    if (popup != null) last = popup
+    val shown = popup ?: last
+    val type = remember { ModalType.FixedWrapContent() }
+    WantedModalBottomSheet(
+        isShow = popup != null,
+        onDismissRequest = vm::closePopup,
+        type = type,
+        sheetDefault = WantedBottomSheetDefaults.getDefault(contentHorizontalPadding = 24.dp),
+    ) {
+        if (shown != null) SheetContent(shown, vm)
+    }
+}
+
+@Composable
+private fun SheetContent(p: Popup, vm: ReaderViewModel) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val explain by vm.explain.collectAsStateWithLifecycle()
+    val paragraph = ui?.paragraphs?.getOrNull(p.paragraphIndex)?.text.orEmpty()
+    val stored = ui?.sentences?.get(p.paragraphIndex)?.firstOrNull { it.span == p.sentence }
+    val ex = explain[p.paragraphIndex to p.sentence]
+    // 시트는 화면의 2/3까지만: 위쪽에 누른 단어(강조)가 계속 보이게 하고 나머지는 시트 안에서 스크롤.
+    val maxH = (LocalConfiguration.current.screenHeightDp * SHEET_MAX_FRACTION).dp
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .animateContentSize()
+            .heightIn(max = maxH)
+            .verticalScroll(rememberScrollState())
+            .padding(top = 4.dp, bottom = 28.dp),
+    ) {
+        when (p) {
+            is WordPopup -> {
+                WordSection(p, onKnown = vm::markKnown, onRetry = vm::retryPopup)
+                Spacer(Modifier.height(24.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(DesignSystemTheme.colors.lineNeutralSecondary))
+                Spacer(Modifier.height(20.dp))
+            }
+            is SentencePopup -> Unit
+        }
+        SentenceSection(
+            paragraph = paragraph,
+            sentence = p.sentence,
+            highlight = (p as? WordPopup)?.span,
+            translation = stored?.translationKo,
+            explanation = stored?.explanationKo ?: ex?.text,
+            loading = stored?.explanationKo == null && ex?.loading == true,
+            error = if (stored?.explanationKo == null) ex?.error else null,
+            onRetry = vm::retryExplanation,
+            prominent = p is SentencePopup,
+        )
+    }
+}
+
+@Composable
+private fun WordSection(p: WordPopup, onKnown: () -> Unit, onRetry: () -> Unit) {
+    val colors = DesignSystemTheme.colors
+    val typo = DesignSystemTheme.typography
+    val info = p.info
+
+    // 표제어 줄: 기사 형태 그대로 + 저장 상태
+    Row(verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f)) {
+            Text(p.surface, style = ReaderStyle.serif(28f, 34f, FontWeight.Bold), color = colors.foregroundNeutralPrimary)
+            if (info != null) {
+                val sub = buildList {
+                    if (!info.lemma.equals(p.surface, ignoreCase = true)) add(info.lemma)
+                    info.ipa?.takeIf { it.isNotBlank() }?.let { add(it) }
+                }
+                if (sub.isNotEmpty() || info.pos != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        info.pos?.takeIf { it.isNotBlank() }?.let {
+                            WantedContentBadge(text = it, size = ContentBadgeSize.XSmall, type = ContentBadgeType.Outlined)
+                        }
+                        if (sub.isNotEmpty()) Text(sub.joinToString("  "), style = typo.label1Regular, color = colors.foregroundNeutralTertiary)
+                    }
+                }
+            }
+        }
+        p.save?.let { SaveBadge(it, Modifier.padding(top = 6.dp, start = 8.dp)) }
+    }
+
+    Spacer(Modifier.height(16.dp))
+    when {
+        info != null -> WordDetails(info)
+        p.error != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(p.error, style = typo.body2Medium, color = colors.foregroundNegativePrimary, modifier = Modifier.weight(1f))
+            if (!p.needsLogin) WantedTextButton(text = "다시 시도", size = WantedTextButtonSize.MEDIUM, leadingDrawable = R.drawable.icon_normal_refresh, onClick = onRetry)
+        }
+        else -> LookupLoading(p.isPhrase)
+    }
+
+    if (info != null) {
+        Spacer(Modifier.height(22.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = when (p.save) {
+                    SaveStatus.Created -> "단어장에 저장했어요. 복습 때 이 문장으로 나와요."
+                    SaveStatus.Existing -> "이미 단어장에 있는 단어예요."
+                    SaveStatus.Reencountered -> "다시 만난 단어예요. 복습을 앞당겼어요."
+                    null -> "단어장에 저장하는 중…"
+                },
+                style = typo.caption1Regular,
+                color = colors.foregroundNeutralTertiary,
+                modifier = Modifier.weight(1f).padding(end = 12.dp),
+            )
+            WantedButton(
+                text = "아는 단어",
+                type = ButtonType.ASSISTIVE,
+                variant = ButtonVariant.OUTLINED,
+                size = ButtonSize.SMALL,
+                leadingDrawable = R.drawable.icon_normal_check,
+                enabled = p.save != null,
+                onClick = onKnown,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WordDetails(info: WordInfo) {
+    val colors = DesignSystemTheme.colors
+    val typo = DesignSystemTheme.typography
+    Text(info.meaningKo, style = typo.title3Bold, color = colors.foregroundNeutralPrimary)
+
+    if (info.synonyms.isNotEmpty() || info.antonyms.isNotEmpty()) Spacer(Modifier.height(16.dp))
+    if (info.synonyms.isNotEmpty()) WordChips("유의어", info.synonyms)
+    if (info.synonyms.isNotEmpty() && info.antonyms.isNotEmpty()) Spacer(Modifier.height(8.dp))
+    if (info.antonyms.isNotEmpty()) WordChips("반의어", info.antonyms)
+
+    if (!info.exampleEn.isNullOrBlank()) {
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.height(IntrinsicSize.Min)) {
+            Box(
+                Modifier
+                    .padding(vertical = 3.dp)
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(colors.lineNeutralPrimary),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    info.exampleEn,
+                    style = ReaderStyle.serif(16f, 24f).copy(fontStyle = FontStyle.Italic),
+                    color = colors.foregroundNeutralSecondary,
+                )
+                if (!info.exampleKo.isNullOrBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(info.exampleKo, style = typo.label1Regular, color = colors.foregroundNeutralTertiary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WordChips(label: String, words: List<String>) {
+    Row(verticalAlignment = Alignment.Top) {
+        Text(
+            label,
+            style = DesignSystemTheme.typography.label2Bold,
+            color = DesignSystemTheme.colors.foregroundNeutralTertiary,
+            modifier = Modifier.width(44.dp).padding(top = 6.dp),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            words.forEach { WantedChip(text = it, size = ChipSize.Small, variant = ChipVariant.Outlined) }
+        }
+    }
+}
+
+@Composable
+private fun SaveBadge(s: SaveStatus, modifier: Modifier = Modifier) {
+    val brand = DesignSystemTheme.colors.foregroundBrandPrimary
+    WantedContentBadge(
+        text = when (s) {
+            SaveStatus.Created -> "저장됨"
+            SaveStatus.Existing -> "단어장"
+            SaveStatus.Reencountered -> "다시 만남"
+        },
+        modifier = modifier,
+        size = ContentBadgeSize.Small,
+        color = ContentBadgeColor.Accent,
+        accentDefault = WantedContentBadgeDefaults.getAccentDefault(contentColor = brand),
+        leadingDrawable = if (s == SaveStatus.Reencountered) R.drawable.icon_normal_refresh else R.drawable.icon_normal_check,
+    )
+}
+
+@Composable
+private fun LookupLoading(isPhrase: Boolean) {
+    Column {
+        WantedSkeletonText(widthRadio = 0.62f, modifier = Modifier.height(26.dp))
+        Spacer(Modifier.height(12.dp))
+        WantedSkeletonText(widthRadio = 0.9f, modifier = Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
+        WantedSkeletonText(widthRadio = 0.7f, modifier = Modifier.height(14.dp))
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            WantedCircularProgressIndicator(Modifier.size(14.dp), color = DesignSystemTheme.colors.foregroundNeutralQuaternary)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (isPhrase) "이 문장에서의 숙어 뜻을 찾고 있어요" else "이 문장에서의 뜻을 찾고 있어요",
+                style = DesignSystemTheme.typography.caption1Regular,
+                color = DesignSystemTheme.colors.foregroundNeutralTertiary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SentenceSection(
+    paragraph: String,
+    sentence: Span,
+    highlight: Span?,
+    translation: String?,
+    explanation: String?,
+    loading: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
+    prominent: Boolean,
+) {
+    val colors = DesignSystemTheme.colors
+    val typo = DesignSystemTheme.typography
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painter = painterResource(R.drawable.icon_normal_sparkle_fill),
+            contentDescription = null,
+            tint = colors.foregroundBrandPrimary,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text("문장 해설", style = typo.label1Bold, color = colors.foregroundNeutralSecondary)
+    }
+    Spacer(Modifier.height(12.dp))
+
+    // 원문 문장(누른 단어는 굵게)
+    if (sentence.end <= paragraph.length) {
+        val text = buildAnnotatedString {
+            val s = paragraph.substring(sentence.start, sentence.end)
+            val h = highlight?.takeIf { it.start >= sentence.start && it.end <= sentence.end }
+            if (h == null) append(s) else {
+                append(s.substring(0, h.start - sentence.start))
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = colors.foregroundNeutralPrimary)) {
+                    append(s.substring(h.start - sentence.start, h.end - sentence.start))
+                }
+                append(s.substring(h.end - sentence.start))
+            }
+        }
+        Text(
+            text,
+            style = if (prominent) ReaderStyle.serif(18f, 28f) else ReaderStyle.serif(15f, 23f),
+            color = if (prominent) colors.foregroundNeutralPrimary else colors.foregroundNeutralSecondary,
+        )
+        Spacer(Modifier.height(14.dp))
+    }
+
+    // 짧은 해석(미리 분석)
+    if (translation != null) {
+        Text(translation, style = if (prominent) typo.body1ReadingMedium else typo.body2ReadingMedium, color = colors.foregroundNeutralPrimary)
+    } else {
+        Text("짧은 해석은 이 문단 분석이 끝나면 보여요.", style = typo.caption1Regular, color = colors.foregroundNeutralQuaternary)
+    }
+    Spacer(Modifier.height(14.dp))
+
+    // 구조 해설(누를 때 생성)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surfaceNeutralSecondary)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Text("구조", style = typo.caption1Bold, color = colors.foregroundNeutralTertiary)
+        Spacer(Modifier.height(6.dp))
+        when {
+            explanation != null -> Text(explanation, style = typo.body2ReadingRegular, color = colors.foregroundNeutralSecondary)
+            error != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(error, style = typo.label1Regular, color = colors.foregroundNegativePrimary, modifier = Modifier.weight(1f))
+                WantedTextButton(text = "다시 시도", size = WantedTextButtonSize.SMALL, onClick = onRetry)
+            }
+            loading -> Column {
+                WantedSkeletonText(widthRadio = 0.95f, modifier = Modifier.height(13.dp), color = colors.surfaceNeutralTertiary)
+                Spacer(Modifier.height(8.dp))
+                WantedSkeletonText(widthRadio = 0.8f, modifier = Modifier.height(13.dp), color = colors.surfaceNeutralTertiary)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    WantedCircularProgressIndicator(Modifier.size(12.dp), color = DesignSystemTheme.colors.foregroundNeutralQuaternary)
+                    Spacer(Modifier.width(6.dp))
+                    Text("문장 구조를 풀어 보는 중", style = typo.caption1Regular, color = colors.foregroundNeutralTertiary)
+                }
+            }
+            else -> Text("—", style = typo.label1Regular, color = colors.foregroundNeutralQuaternary)
+        }
+    }
+}
+
+/** 시트 최대 높이(화면 비율). 읽기 화면은 누른 줄을 이 위로 올린다. */
+const val SHEET_MAX_FRACTION = 0.64f
