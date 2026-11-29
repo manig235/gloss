@@ -8,5 +8,6 @@ import android.app.Application
  */
 object AppInit {
     fun run(app: Application) {
+        io.github.manig235.gloss.review.DailyReminder.schedule(app)
     }
 }
