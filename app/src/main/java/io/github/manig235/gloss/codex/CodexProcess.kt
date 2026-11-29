@@ -94,6 +94,21 @@ internal object CodexProcess {
 
     private val ANSI = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
 
+    /**
+     * 점검용: Codex가 쓰는 것과 같은 방식(Basic 자격 증명)으로 로컬 프록시에 `CONNECT host:443`을 보내 응답 줄을 돌려준다.
+     * 블로킹(네트워크). 성공이면 "HTTP/1.1 200 Connection established".
+     */
+    fun proxyProbe(host: String = "chatgpt.com"): String {
+        val p = ensureProxy() ?: return "프록시 시작 실패"
+        java.net.Socket().use { s ->
+            s.connect(java.net.InetSocketAddress("127.0.0.1", p.port), 5000)
+            s.soTimeout = 20_000
+            val auth = java.util.Base64.getEncoder().encodeToString("${p.user}:${p.password}".toByteArray())
+            s.getOutputStream().write("CONNECT $host:443 HTTP/1.1\r\nHost: $host:443\r\nProxy-Authorization: Basic $auth\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
+            return s.getInputStream().bufferedReader(Charsets.ISO_8859_1).readLine() ?: "(응답 없음)"
+        }
+    }
+
     @Synchronized
     private fun ensureProxy(): LocalConnectProxy? {
         proxy?.let { return it }

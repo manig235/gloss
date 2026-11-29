@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- debug 빌드에만 들어가는 Codex 점검 화면(release에는 없음).
+     adb shell am start -n io.github.manig235.gloss.ai/io.github.manig235.gloss.codex.debug.CodexDebugActivity (추가 인자: 문자열 extra "run" = check, models, analyze, lookup, explain, browser, device) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="io.github.manig235.gloss.codex.debug.CodexDebugActivity"
+            android:exported="true"
+            android:label="Codex 점검"
+            android:theme="@style/Theme.Gloss" />
+    </application>
+</manifest>

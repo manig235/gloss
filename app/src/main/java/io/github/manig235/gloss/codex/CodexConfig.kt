@@ -36,9 +36,12 @@ object CodexConfig {
         appendLine("unified_exec = false")
         appendLine("view_image = false")
         appendLine("image_generation = false")
-        appendLine("multi_agent = false")
         appendLine("memories = false")
         appendLine("sleep_tool = false")
+        appendLine()
+        // 하위 에이전트 도구(features.multi_agent는 0.170에서 deprecated → [agents].enabled).
+        appendLine("[agents]")
+        appendLine("enabled = false")
         appendLine()
         appendLine("[shell_environment_policy]")
         appendLine("inherit = \"none\"")
