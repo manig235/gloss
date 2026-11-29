@@ -61,7 +61,7 @@ object ReaderStyle {
             ReaderDecor(
                 deckUnderline = c.foregroundBrandPrimary.copy(alpha = 0.55f),
                 highlight = c.foregroundBrandPrimary.copy(alpha = 0.16f),
-                sentenceHighlight = c.foregroundBrandPrimary.copy(alpha = 0.07f),
+                sentenceHighlight = c.foregroundBrandPrimary.copy(alpha = 0.11f),
                 dragHighlight = c.foregroundBrandPrimary.copy(alpha = 0.24f),
                 marker = c.foregroundBrandPrimary.copy(alpha = 0.6f),
             )

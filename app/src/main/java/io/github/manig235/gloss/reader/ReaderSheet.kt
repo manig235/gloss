@@ -6,10 +6,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -47,6 +51,7 @@ import com.wanted.android.wanted.design.contents.contentbadge.ContentBadgeType
 import com.wanted.android.wanted.design.contents.contentbadge.WantedContentBadge
 import com.wanted.android.wanted.design.contents.contentbadge.WantedContentBadgeDefaults
 import com.wanted.android.wanted.design.loading.loading.WantedCircularLoading
+import com.wanted.android.wanted.design.loading.loading.WantedCircularProgressIndicator
 import com.wanted.android.wanted.design.loading.skeleton.WantedSkeletonText
 import com.wanted.android.wanted.design.presentation.modal.WantedModalContract.ModalType
 import com.wanted.android.wanted.design.presentation.modal.bottomsheet.WantedBottomSheetDefaults
@@ -84,12 +89,15 @@ private fun SheetContent(p: Popup, vm: ReaderViewModel) {
     val paragraph = ui?.paragraphs?.getOrNull(p.paragraphIndex)?.text.orEmpty()
     val stored = ui?.sentences?.get(p.paragraphIndex)?.firstOrNull { it.span == p.sentence }
     val ex = explain[p.paragraphIndex to p.sentence]
+    // 시트는 화면의 2/3까지만: 위쪽에 누른 단어(강조)가 계속 보이게 하고 나머지는 시트 안에서 스크롤.
+    val maxH = (LocalConfiguration.current.screenHeightDp * SHEET_MAX_FRACTION).dp
     Column(
         Modifier
             .fillMaxWidth()
+            .animateContentSize()
+            .heightIn(max = maxH)
             .verticalScroll(rememberScrollState())
-            .padding(top = 4.dp, bottom = 28.dp)
-            .animateContentSize(),
+            .padding(top = 4.dp, bottom = 28.dp),
     ) {
         when (p) {
             is WordPopup -> {
@@ -193,12 +201,12 @@ private fun WordDetails(info: WordInfo) {
 
     if (!info.exampleEn.isNullOrBlank()) {
         Spacer(Modifier.height(18.dp))
-        Row {
+        Row(Modifier.height(IntrinsicSize.Min)) {
             Box(
                 Modifier
-                    .padding(top = 3.dp)
+                    .padding(vertical = 3.dp)
                     .width(3.dp)
-                    .height(if (info.exampleKo.isNullOrBlank()) 22.dp else 44.dp)
+                    .fillMaxHeight()
                     .clip(RoundedCornerShape(2.dp))
                     .background(colors.lineNeutralPrimary),
             )
@@ -260,7 +268,7 @@ private fun LookupLoading(isPhrase: Boolean) {
         WantedSkeletonText(widthRadio = 0.7f, modifier = Modifier.height(14.dp))
         Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            WantedCircularLoading(size = 14.dp)
+            WantedCircularProgressIndicator(Modifier.size(14.dp), color = DesignSystemTheme.colors.foregroundNeutralQuaternary)
             Spacer(Modifier.width(8.dp))
             Text(
                 if (isPhrase) "이 문장에서의 숙어 뜻을 찾고 있어요" else "이 문장에서의 뜻을 찾고 있어요",
@@ -312,7 +320,7 @@ private fun SentenceSection(
         }
         Text(
             text,
-            style = if (prominent) ReaderStyle.serif(18f, 28f) else ReaderStyle.serif(15.5f, 24f),
+            style = if (prominent) ReaderStyle.serif(18f, 28f) else ReaderStyle.serif(15f, 23f),
             color = if (prominent) colors.foregroundNeutralPrimary else colors.foregroundNeutralSecondary,
         )
         Spacer(Modifier.height(14.dp))
@@ -348,7 +356,7 @@ private fun SentenceSection(
                 WantedSkeletonText(widthRadio = 0.8f, modifier = Modifier.height(13.dp), color = colors.surfaceNeutralTertiary)
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    WantedCircularLoading(size = 12.dp)
+                    WantedCircularProgressIndicator(Modifier.size(12.dp), color = DesignSystemTheme.colors.foregroundNeutralQuaternary)
                     Spacer(Modifier.width(6.dp))
                     Text("문장 구조를 풀어 보는 중", style = typo.caption1Regular, color = colors.foregroundNeutralTertiary)
                 }
@@ -357,3 +365,6 @@ private fun SentenceSection(
         }
     }
 }
+
+/** 시트 최대 높이(화면 비율). 읽기 화면은 누른 줄을 이 위로 올린다. */
+const val SHEET_MAX_FRACTION = 0.64f

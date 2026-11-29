@@ -1,9 +1,8 @@
 package io.github.manig235.gloss.reader
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,6 +51,7 @@ import com.wanted.android.wanted.design.actions.button.textbutton.WantedTextButt
 import com.wanted.android.wanted.design.feedback.snackbar.WantedSnackBar
 import com.wanted.android.wanted.design.feedback.snackbar.WantedSnackbarVisuals
 import com.wanted.android.wanted.design.loading.loading.WantedCircularLoading
+import com.wanted.android.wanted.design.loading.loading.WantedCircularProgressIndicator
 import com.wanted.android.wanted.design.navigations.topbar.WantedTopAppBar
 import com.wanted.android.wanted.design.navigations.topbar.WantedTopAppBarIconButton
 import com.wanted.android.wanted.design.theme.DesignSystemTheme
@@ -90,7 +91,7 @@ fun ReaderScreen(articleId: Long, onBack: () -> Unit) {
             when (e) {
                 is ReaderEvent.Removed -> {
                     val r = snackbar.showSnackbar(
-                        WantedSnackbarVisuals(message = "‘${e.lemma}’을(를) 단어장에서 뺐어요", actionLabel = if (e.card != null) "되돌리기" else null),
+                        WantedSnackbarVisuals(message = "‘${e.lemma}’ — 단어장에서 뺐어요", actionLabel = if (e.card != null) "되돌리기" else null),
                     )
                     if (r == SnackbarResult.ActionPerformed) e.card?.let(vm::undoRemove)
                 }
@@ -102,8 +103,9 @@ fun ReaderScreen(articleId: Long, onBack: () -> Unit) {
     val screenH = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
     // 팝업이 단어를 가리지 않도록, 누른 줄이 화면 아래쪽이면 위로 올린다.
     fun reveal(bottomY: Float) {
-        val target = screenH * 0.36f
-        if (bottomY > screenH * 0.48f) scope.launch { listState.animateScrollBy(bottomY - target) }
+        val sheetTop = screenH * (1f - SHEET_MAX_FRACTION)
+        val target = sheetTop - screenH * 0.06f
+        if (bottomY > target) scope.launch { listState.animateScrollBy(bottomY - target) }
     }
     val actions = remember(vm) {
         object : ParagraphActions {
@@ -123,19 +125,24 @@ fun ReaderScreen(articleId: Long, onBack: () -> Unit) {
                 },
                 title = {
                     val a = ui
+                    // 머리글(매체·제목)이 보이는 동안은 비워 두고, 스크롤해 가려지면 제목 + 매체를 올린다.
                     if (a != null) {
-                        AnimatedContent(
-                            targetState = headerGone,
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
-                            label = "title",
-                        ) { gone ->
-                            Text(
-                                text = if (gone) a.article.title else a.sourceName,
-                                style = if (gone) DesignSystemTheme.typography.headline2Bold else DesignSystemTheme.typography.headline2Medium,
-                                color = if (gone) colors.foregroundNeutralPrimary else colors.foregroundNeutralSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        AnimatedVisibility(visible = headerGone, enter = fadeIn(), exit = fadeOut()) {
+                            Column {
+                                Text(
+                                    text = a.article.title,
+                                    style = DesignSystemTheme.typography.body1Bold,
+                                    color = colors.foregroundNeutralPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = a.sourceName,
+                                    style = DesignSystemTheme.typography.caption1Regular,
+                                    color = colors.foregroundNeutralTertiary,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 },
@@ -147,10 +154,10 @@ fun ReaderScreen(articleId: Long, onBack: () -> Unit) {
                 else -> ArticleBody(data, popup, listState, actions, onRetry = vm::retryParagraph)
             }
         }
-        WantedSnackBar(
-            snackbarHostState = snackbar,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
-        )
+        // WantedSnackBar의 modifier는 스낵바 본체에만 붙으므로 위치는 바깥 Box로 잡는다.
+        Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 16.dp)) {
+            WantedSnackBar(snackbarHostState = snackbar)
+        }
     }
 
     ReaderSheet(popup = popup, vm = vm)
@@ -236,7 +243,7 @@ private fun ParagraphStatus(state: AnalysisState, onRetry: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(ReaderStyle.paragraphGap), contentAlignment = Alignment.CenterEnd) {
         when (state) {
             AnalysisState.RUNNING -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                WantedCircularLoading(size = 12.dp)
+                WantedCircularProgressIndicator(Modifier.size(12.dp), color = DesignSystemTheme.colors.foregroundNeutralQuaternary)
                 Text("분석 중", style = DesignSystemTheme.typography.caption1Medium, color = colors.foregroundNeutralQuaternary)
             }
             AnalysisState.FAILED -> Row(verticalAlignment = Alignment.CenterVertically) {

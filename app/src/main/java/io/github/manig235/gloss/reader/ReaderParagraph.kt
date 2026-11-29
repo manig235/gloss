@@ -92,8 +92,8 @@ fun ReaderParagraph(
                 drag?.let { drawSpanBoxes(l, it, decor.dragHighlight, fontPx, px(4f), px(3f)) }
                 for (s in para.deckSpans) drawUnderline(l, s, decor.deckUnderline, px(3.5f), px(1.3f))
                 for (m in para.markers) {
-                    val c = markerCenter(l, m, fontPx, px(5f)) ?: continue
-                    drawCircle(decor.marker, radius = px(2.6f), center = c)
+                    val c = markerCenter(l, m, fontPx, px(3.5f)) ?: continue
+                    drawCircle(decor.marker, radius = px(3f), center = c)
                 }
             }
             .pointerInput(Unit) {
@@ -160,7 +160,7 @@ private fun handleTap(
     val bottom = holder.rootY() + l.getLineBottom(line)
     // 문장 끝 표시(작은 점) 근처면 문장 해설
     for (m in p.markers) {
-        val c = markerCenter(l, m, fontPx, slopPx * 5f / 8f) ?: continue
+        val c = markerCenter(l, m, fontPx, slopPx * 3.5f / 8f) ?: continue
         if (abs(pos.x - c.x) < slopPx * 2.2f && abs(pos.y - c.y) < fontPx * 1.1f) {
             actions.onMarker(p.index, m, bottom); return
         }
@@ -250,5 +250,5 @@ private fun markerCenter(l: TextLayoutResult, sentence: Span, fontPx: Float, gap
     if (last < 0) return null
     val box = l.getBoundingBox(last)
     val line = l.getLineForOffset(last)
-    return Offset(box.right + gapPx, l.getLineBaseline(line) - fontPx * 0.62f)
+    return Offset(box.right + gapPx, l.getLineBaseline(line) - fontPx * 0.98f)
 }
