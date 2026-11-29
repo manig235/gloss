@@ -506,7 +506,7 @@ private fun TopicsPage() {
                     Column(Modifier.weight(1f)) {
                         Text(src.name.removePrefix("The "), style = t.body1Bold, color = c.foregroundNeutralPrimary)
                         Text(
-                            if (custom) "이 매체만의 주제" else "공통 주제를 따라요",
+                            if (custom) "이 매체만의 주제를 써요" else "공통 주제를 따라요 · 켜면 따로 골라요",
                             style = t.caption1Regular,
                             color = c.foregroundNeutralSecondary,
                         )
