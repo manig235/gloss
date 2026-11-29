@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 디버그 빌드에만 합쳐진다. review/ 화면 확인용 adb 진입점. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="io.github.manig235.gloss.review.ReviewDebugActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Gloss"
+            android:windowSoftInputMode="adjustResize" />
+    </application>
+</manifest>
