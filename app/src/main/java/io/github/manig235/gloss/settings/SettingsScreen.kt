@@ -127,7 +127,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 private fun TopBar(title: String, onBack: () -> Unit) {
     val c = DesignSystemTheme.colors
     Row(
-        Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().height(56.dp).padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         WantedTopAppBarIconButton(painter = painterResource(GlossIcons.arrowLeft), tint = c.foregroundNeutralPrimary, onClick = onBack)
@@ -206,8 +206,8 @@ private fun NotifySection(settingsVersion: Long) {
                 DailyReminder.schedule(context)
                 if (it && !permission.granted) permission.request()
             }
-            Spacer(Modifier.height(12.dp))
-            NotifyTimePicker(minute, onChange = { s.notifyMinuteOfDay = it; DailyReminder.schedule(context) }, enabled = enabled, showPresets = false, onCard = true)
+            CardDivider()
+            NotifyTimePicker(minute, onChange = { s.notifyMinuteOfDay = it; DailyReminder.schedule(context) }, enabled = enabled, showPresets = false, compact = true)
             if (enabled && !permission.granted) {
                 Spacer(Modifier.height(12.dp))
                 StatusBanner("알림 권한이 꺼져 있어서 알림이 오지 않아요", Tone.CAUTION)

@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -44,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -171,6 +174,8 @@ fun HomeScreen(onOpenArticle: (Long) -> Unit, onOpenUrl: (String) -> Unit, onRev
                 }
             }
         }
+        // 스크롤한 글이 상태 표시줄 글자와 겹치지 않게 그 높이만큼 배경색으로 덮는다.
+        Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(c.backgroundNeutralPrimary))
     }
 
     if (pasteOpen) PasteUrlDialog(onDismiss = { pasteOpen = false }, onOpen = { pasteOpen = false; onOpenUrl(it) })
@@ -271,7 +276,7 @@ private fun ReviewCard(due: Int, onReview: () -> Unit, modifier: Modifier = Modi
 private fun TodayTitle(today: TodayUi, refreshing: Boolean, onRefresh: () -> Unit) {
     val c = DesignSystemTheme.colors
     val fetched = (today as? TodayUi.Ready)?.picks?.fetchedAt
-    SectionTitle("오늘의 기사", Modifier.padding(start = ScreenPadding, end = 8.dp)) {
+    SectionTitle("오늘의 기사", Modifier.padding(start = ScreenPadding, end = 12.dp)) {
         if (fetched != null) {
             Text(
                 HomeLogic.relativeTime(fetched, System.currentTimeMillis()).let { if (it == "방금") "방금 받음" else "$it 받음" },
@@ -279,6 +284,7 @@ private fun TodayTitle(today: TodayUi, refreshing: Boolean, onRefresh: () -> Uni
                 color = c.foregroundNeutralTertiary,
             )
         }
+        Spacer(Modifier.width(4.dp))
         if (today !is TodayUi.NoSources) {
             WantedTopAppBarIconButton(
                 painter = painterResource(GlossIcons.refresh),
@@ -380,7 +386,7 @@ private fun CandidateRow(item: FeedItem, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(
                 item.title,
-                style = t.body1Bold.copy(fontFamily = FontFamily.Serif, lineHeight = 22.sp),
+                style = t.body1Bold.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 24.sp),
                 color = c.foregroundNeutralPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -443,7 +449,7 @@ private fun RecentRow(a: Article, onClick: () -> Unit) {
         SourceBadge(a.sourceId, 32.dp, fallbackName = HomeLogic.hostOf(a.url))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(a.title, style = t.body2Bold, color = c.foregroundNeutralPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(a.title, style = t.body1Medium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold), color = c.foregroundNeutralPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))
             Text(
                 "${sourceName(a.sourceId, a.url)} · ${HomeLogic.relativeTime(a.readAt ?: a.fetchedAt, System.currentTimeMillis())}",

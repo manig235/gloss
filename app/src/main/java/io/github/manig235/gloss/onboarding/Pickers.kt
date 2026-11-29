@@ -64,6 +64,7 @@ import com.wanted.android.wanted.design.input.picker.timepicker.WantedTimePicker
 import com.wanted.android.wanted.design.theme.DesignSystemTheme
 import io.github.manig235.gloss.home.GlossIcon
 import io.github.manig235.gloss.home.GlossIcons
+import io.github.manig235.gloss.home.NavRow
 import io.github.manig235.gloss.home.SourceBadge
 import io.github.manig235.gloss.sources.Source
 import io.github.manig235.gloss.sources.SourceCatalog
@@ -201,12 +202,17 @@ internal fun TopicChips(
 /** 알림 시각: 큰 시각 카드(누르면 휠 선택 창) + 빠른 선택 칩. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun NotifyTimePicker(minuteOfDay: Int, onChange: (Int) -> Unit, enabled: Boolean = true, showPresets: Boolean = true, onCard: Boolean = false) {
+internal fun NotifyTimePicker(minuteOfDay: Int, onChange: (Int) -> Unit, enabled: Boolean = true, showPresets: Boolean = true, onCard: Boolean = false, compact: Boolean = false) {
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
     var open by remember { mutableStateOf(false) }
     Column {
-        Row(
+        // 설정 화면용: 카드 안 한 줄("알림 시각 · 오전 7:30 >")
+        if (compact) NavRow(
+            title = "알림 시각",
+            value = OnboardingLogic.formatTime(minuteOfDay),
+            enabled = enabled,
+        ) { open = true } else Row(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
