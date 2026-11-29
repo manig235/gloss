@@ -262,7 +262,7 @@ private fun VocabRow(card: Card, now: Long, onClick: () -> Unit) {
 @Composable
 private fun DueBadge(card: Card, now: Long) {
     if (card.due <= now) {
-        WantedContentBadge(text = "복습할 때", size = ContentBadgeSize.Small, type = ContentBadgeType.Solid, color = ContentBadgeColor.Accent)
+        WantedContentBadge(text = "지금 복습", size = ContentBadgeSize.Small, type = ContentBadgeType.Solid, color = ContentBadgeColor.Accent)
     } else {
         WantedContentBadge(text = DueFormat.relative(card.due, now), size = ContentBadgeSize.Small, type = ContentBadgeType.Outlined, color = ContentBadgeColor.Neutral)
     }
