@@ -8,5 +8,6 @@ import android.app.Application
  */
 object AppInit {
     fun run(app: Application) {
+        io.github.manig235.gloss.update.UpdateScheduler.apply(app) // 하루 한 번 새 버전 확인(update/)
     }
 }
