@@ -326,7 +326,11 @@ private class LoadController(
         val verdict = if (ex == null) Verdict.NOT_ARTICLE else PaywallDetector.judge(ex, paragraphs, src?.paid == true)
         log("extract(auto=$auto) ${hostOf(here ?: "")}: $verdict, ${paragraphs.size} paragraphs, ${paragraphs.sumOf { it.length }} chars, hints=${ex?.hints}, wall=${ex?.wall}, notFree=${ex?.notFree}")
         if (verdict == Verdict.OK && ex != null) {
-            save(ex, paragraphs, here)
+            // 저장은 새 작업에서: 지금 도는 작업이 autoJob·timeoutJob일 수 있어 그걸 취소하면 저장도 멈춘다.
+            val auto2 = phase is Phase.Fetching
+            finished = true
+            autoJob?.cancel(); timeoutJob?.cancel()
+            scope.launch { save(ex, paragraphs, here, auto2) }
             return
         }
         if (auto) {
@@ -352,11 +356,8 @@ private class LoadController(
         }
     }
 
-    private suspend fun save(ex: Extracted, paragraphs: List<String>, here: String?) {
-        finished = true
-        autoJob?.cancel(); timeoutJob?.cancel()
+    private suspend fun save(ex: Extracted, paragraphs: List<String>, here: String?, auto: Boolean) {
         val t = target
-        val auto = phase is Phase.Fetching
         // 저장 주소: 자동으로 열었거나 같은 기사면 처음 요청한 주소(RSS·"이미 읽음" 판별과 맞춤), 아니면 지금 페이지.
         val saveUrl = when {
             t != null && (auto || here == null || ArticleUrl.sameArticle(t, here) ||
@@ -367,13 +368,14 @@ private class LoadController(
         phase = Phase.Saving(saveUrl)
         val sourceId = SourceCatalog.sourceIdForUrl(saveUrl)
         val title = ex.title.ifBlank { sourceFor(saveUrl)?.name ?: hostOf(saveUrl) ?: "기사" }
+        log("saving $saveUrl")
         val id = withContext(Dispatchers.IO) {
             runCatching {
                 Graph.articles.insert(
                     Article(url = saveUrl, sourceId = sourceId, title = title, byline = ex.byline, publishedAt = ex.publishedAt),
                     paragraphs,
                 )
-            }.getOrNull()
+            }.onFailure { log("save failed: $it") }.getOrNull()
         }
         CookieManager.getInstance().flush()
         if (id == null) {
@@ -533,7 +535,8 @@ private fun TopBar(ctl: LoadController, onClose: () -> Unit, onBack: () -> Unit)
         title = {
             when (phase) {
                 is Phase.Choose -> Text("기사 가져오기", style = t.headline1Bold, color = c.foregroundNeutralPrimary)
-                else -> {
+                is Phase.Fetching, is Phase.Saving, is Phase.Failed -> {}
+                is Phase.Browse -> {
                     val src = ctl.sourceForPage()
                     val host = hostOf(ctl.pageUrl ?: "") ?: ""
                     Row(verticalAlignment = Alignment.CenterVertically) {
