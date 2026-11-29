@@ -10,5 +10,6 @@ object AppInit {
     fun run(app: Application) {
         io.github.manig235.gloss.ai.AiInit.run(app) // Codex 런타임·분석기·로그인 상태
         io.github.manig235.gloss.update.UpdateScheduler.apply(app) // 하루 한 번 새 버전 확인(update/)
+        io.github.manig235.gloss.review.DailyReminder.schedule(app) // 하루 한 번 알림 예약(review/)
     }
 }
