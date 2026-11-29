@@ -1,0 +1,86 @@
+/*
+ * Gloss 본문 추출(Readability.js 뒤에 붙여 실행한다).
+ * __glossExtract(phrases) → { title, byline, published, siteName, lang, url, canonical, blocks:[{k,x}],
+ *                             hints:[...], notFree, wall, length }
+ * k: "p"(문단) | "h"(소제목) | "li"(목록) | "q"(인용). 평문만 돌려주고 판단(유료 벽, 정리)은 앱(Kotlin)이 한다.
+ */
+function __glossExtract(phrases) {
+  var out = { blocks: [], hints: [], notFree: false, wall: false };
+  try {
+    out.url = location.href;
+    var canon = document.querySelector('link[rel="canonical"]');
+    out.canonical = canon ? canon.href : null;
+    var meta = function (sel) {
+      var e = document.querySelector(sel);
+      return e ? (e.getAttribute('content') || '').trim() : '';
+    };
+
+    // JSON-LD: 유료 기사 표시(isAccessibleForFree=false), 발행 시각.
+    var ldPublished = '';
+    document.querySelectorAll('script[type="application/ld+json"]').forEach(function (s) {
+      var t = s.textContent || '';
+      if (/"isAccessibleForFree"\s*:\s*"?(false|False)"?/.test(t)) out.notFree = true;
+      if (!ldPublished) {
+        var m = t.match(/"datePublished"\s*:\s*"([^"]+)"/);
+        if (m) ldPublished = m[1];
+      }
+    });
+
+    // 화면에 보이는 유료 벽·로그인 벽 요소.
+    var wallSel = '[id*="paywall" i],[class*="paywall" i],[data-testid*="paywall" i],#gateway-content,' +
+      '[class*="regwall" i],[id*="regwall" i],.tp-modal,.tp-backdrop,[class*="piano" i][class*="modal" i],' +
+      '[data-qa*="paywall" i],[class*="subscriber-only" i],[class*="meteredContent" i]';
+    try {
+      document.querySelectorAll(wallSel).forEach(function (e) {
+        if (out.wall) return;
+        var r = e.getBoundingClientRect();
+        if (r.width > 40 && r.height > 40 && getComputedStyle(e).visibility !== 'hidden') out.wall = true;
+      });
+    } catch (e) {}
+
+    // 보이는 글자에서 유료 벽 문구 찾기(문구 목록은 앱이 넘긴다).
+    var bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+    (phrases || []).forEach(function (p) { if (bodyText.indexOf(p) >= 0) out.hints.push(p); });
+
+    var art = null;
+    try {
+      art = new Readability(document.cloneNode(true), { charThreshold: 250, keepClasses: false }).parse();
+    } catch (e) { out.error = String(e); }
+
+    out.title = (art && art.title) || meta('meta[property="og:title"]') || document.title || '';
+    out.byline = (art && art.byline) || meta('meta[name="author"]') || meta('meta[property="article:author"]') || '';
+    out.published = meta('meta[property="article:published_time"]') || (art && art.publishedTime) ||
+      ldPublished || meta('meta[name="date"]') || meta('meta[itemprop="datePublished"]') ||
+      ((document.querySelector('time[datetime]') || {}).getAttribute ? document.querySelector('time[datetime]').getAttribute('datetime') : '') || '';
+    out.siteName = (art && art.siteName) || meta('meta[property="og:site_name"]') || '';
+    out.lang = (art && art.lang) || document.documentElement.lang || '';
+    out.length = (art && art.length) || 0;
+
+    if (art && art.content) {
+      var div = document.createElement('div');
+      div.innerHTML = art.content;
+      div.querySelectorAll('figure,figcaption,picture,video,audio,iframe,button,form,nav,footer,aside,noscript,' +
+        'style,script,svg,table,[aria-hidden="true"],[hidden]').forEach(function (e) { e.remove(); });
+      div.querySelectorAll('br').forEach(function (b) { b.replaceWith('\n'); });
+      var sel = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,pre';
+      div.querySelectorAll(sel).forEach(function (e) {
+        // 가장 안쪽 블록만(blockquote>p, li>p 중복 방지).
+        if (e.querySelector(sel)) return;
+        var tag = e.tagName.toLowerCase();
+        var k = tag.charAt(0) === 'h' ? 'h' : tag === 'li' ? 'li' : (e.closest('blockquote') ? 'q' : 'p');
+        var x = (e.textContent || '').trim();
+        if (x) out.blocks.push({ k: k, x: x });
+      });
+      // 블록 태그 없이 글자만 있는 본문(드묾): 줄 단위로.
+      if (!out.blocks.length) {
+        (div.textContent || '').split(/\n\s*\n/).forEach(function (x) {
+          x = x.trim();
+          if (x) out.blocks.push({ k: 'p', x: x });
+        });
+      }
+    }
+  } catch (e) {
+    out.error = String(e);
+  }
+  return out;
+}
