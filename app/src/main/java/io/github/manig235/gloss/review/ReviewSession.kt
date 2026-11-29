@@ -47,9 +47,57 @@ class ReviewSession(private val clock: () -> Long = System::currentTimeMillis) {
         private set
     var current by mutableStateOf<Card?>(null)
         private set
-    /** 입력칸 값(커서 위치 포함: 힌트로 첫 글자를 채우면 커서를 끝에 둔다). */
-    var answerField by mutableStateOf(TextFieldValue(""))
-    val input: String get() = answerField.text
+    /** 정답 단어별 칸([WordSlots.split]). */
+    var targets by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** 칸별 입력값(커서 위치 포함: 힌트로 첫 글자를 채우거나 칸을 옮기면 커서를 끝에 둔다). */
+    var slots by mutableStateOf<List<TextFieldValue>>(emptyList())
+        private set
+    /** 포커스를 둘 칸. 화면이 이 값을 따라 포커스를 옮긴다. */
+    var focusedSlot by mutableIntStateOf(0)
+        private set
+    /** 문제를 낼 때마다 1씩: 화면의 칸별 FocusRequester를 새로 만드는 열쇠. */
+    var askSeq by mutableIntStateOf(0)
+        private set
+    /** 채점용 한 줄(칸을 공백 하나로 이음). */
+    val input: String get() = WordSlots.join(slots.map { it.text })
+
+    /** [i] 칸 입력이 바뀜: 공백은 버리고, 맞힌 칸은 다음 칸으로([WordSlots.edit]). */
+    fun onSlotChange(i: Int, value: TextFieldValue) {
+        if (phase != Phase.Asking || i !in slots.indices) return
+        val e = WordSlots.edit(slots.map { it.text }, i, value.text.replace("\n", " "), targets)
+        slots = e.slots.mapIndexed { j, text ->
+            when {
+                j == i && text == value.text -> value
+                text == slots[j].text -> slots[j]
+                else -> TextFieldValue(text, TextRange(text.length))
+            }
+        }
+        moveFocus(e.focus)
+    }
+
+    /** 빈 칸에서 지우기 → 앞 칸. 옮겼으면 true. */
+    fun onBackspace(i: Int): Boolean {
+        if (phase != Phase.Asking || i !in slots.indices) return false
+        val to = WordSlots.backspaceTarget(slots.map { it.text }, i)
+        if (to == i) return false
+        moveFocus(to)
+        return true
+    }
+
+    /** 사용자가 칸을 직접 눌러 포커스가 옮겨졌을 때. */
+    fun onSlotFocused(i: Int) {
+        if (i in slots.indices) focusedSlot = i
+    }
+
+    private fun moveFocus(to: Int) {
+        if (to != focusedSlot && to in slots.indices) {
+            // 옮겨 간 칸은 커서를 끝에(앞 칸으로 돌아가 바로 지울 수 있게).
+            val v = slots[to]
+            slots = slots.toMutableList().also { it[to] = v.copy(selection = TextRange(v.text.length)) }
+        }
+        focusedSlot = to
+    }
     var hintUsed by mutableStateOf(false)
         private set
     var total by mutableIntStateOf(0)
@@ -90,7 +138,10 @@ class ReviewSession(private val clock: () -> Long = System::currentTimeMillis) {
         if (phase != Phase.Asking) return
         hintUsed = true
         val first = card.answer.first().toString()
-        if (input.isBlank()) answerField = TextFieldValue(first, TextRange(first.length))
+        if (input.isBlank() && slots.isNotEmpty()) {
+            slots = slots.toMutableList().also { it[0] = TextFieldValue(first, TextRange(first.length)) }
+            focusedSlot = 0
+        }
     }
 
     /** 채점 → FSRS → 저장(IO). [giveUp]이면 입력과 상관없이 오답. */
@@ -138,8 +189,12 @@ class ReviewSession(private val clock: () -> Long = System::currentTimeMillis) {
     }
 
     private fun advance() {
-        current = queue.removeFirst()
-        answerField = TextFieldValue("")
+        val card = queue.removeFirst()
+        current = card
+        targets = WordSlots.split(card.answer)
+        slots = List(targets.size) { TextFieldValue("") }
+        focusedSlot = 0
+        askSeq++
         hintUsed = false
         askedAt = SystemClock.elapsedRealtime()
         phase = Phase.Asking

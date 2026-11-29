@@ -2,6 +2,24 @@ package io.github.manig235.gloss.review
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import com.wanted.android.wanted.design.input.framedstyle.WantedFramedStyleStatus
+import com.wanted.android.wanted.design.input.framedstyle.framedStyle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -38,9 +56,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -54,8 +70,6 @@ import com.wanted.android.wanted.design.contents.contentbadge.ContentBadgeColor
 import com.wanted.android.wanted.design.contents.contentbadge.ContentBadgeSize
 import com.wanted.android.wanted.design.contents.contentbadge.ContentBadgeType
 import com.wanted.android.wanted.design.contents.contentbadge.WantedContentBadge
-import com.wanted.android.wanted.design.input.textinput.textfield.WantedTextField
-import com.wanted.android.wanted.design.input.textinput.textfield.WantedTextFieldDefaults
 import com.wanted.android.wanted.design.loading.loading.WantedCircularProgressIndicator
 import com.wanted.android.wanted.design.navigations.progressindicator.WantedLinearProgressIndicator
 import com.wanted.android.wanted.design.navigations.topbar.WantedTopAppBar
@@ -128,11 +142,12 @@ private fun Quiz(
 ) {
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
-    val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(card.id, session.done, feedback == null) {
+    // 문제마다 칸별 포커스 요청자. 세션의 focusedSlot을 따라 포커스를 옮긴다(맞히면 다음 칸, 빈 칸 지우기는 앞 칸).
+    val requesters = remember(session.askSeq) { List(session.slots.size) { FocusRequester() } }
+    LaunchedEffect(session.askSeq, session.focusedSlot, feedback == null) {
         if (feedback == null) {
-            runCatching { focus.requestFocus() }
+            runCatching { requesters.getOrNull(session.focusedSlot)?.requestFocus() }
             keyboard?.show()
         }
     }
@@ -148,7 +163,7 @@ private fun Quiz(
                 SentenceCard {
                     ClozeSentence(
                         sentence = card.sentence, start = card.answerStart, end = card.answerEnd,
-                        typed = session.input, hintUsed = session.hintUsed,
+                        typedWords = session.slots.map { it.text }, focusedWord = session.focusedSlot, hintUsed = session.hintUsed,
                         style = t.body1ReadingMedium.copy(fontSize = t.headline2Medium.fontSize, lineHeight = t.headline2Medium.lineHeight * 1.25f),
                     )
                     Spacer(Modifier.height(14.dp))
@@ -175,29 +190,11 @@ private fun Quiz(
 
         // 입력칸 + 버튼: 키보드 바로 위에 붙는다.
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 12.dp)) {
-            WantedTextField(
-                value = if (feedback == null) session.answerField else TextFieldValue(feedback.attempt.typed, TextRange(feedback.attempt.typed.length)),
-                onValueChange = { if (feedback == null) session.answerField = it.copy(text = it.text.replace("\n", "")) },
-                placeholder = "영어로 입력",
-                status = when (feedback?.attempt?.verdict?.outcome) {
-                    Outcome.CORRECT -> WantedTextFieldDefaults.Status.Positive
-                    Outcome.WRONG -> WantedTextFieldDefaults.Status.Negative
-                    else -> WantedTextFieldDefaults.Status.Normal
-                },
-                maxLines = 1,
-                focusRequester = focus,
-                // 비밀번호 유형: 자동 완성·추천 단어가 정답을 알려주지 않도록(대부분 키보드가 영문 자판으로 바뀐다).
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.None,
-                    autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Password,
-                    imeAction = if (feedback == null) ImeAction.Done else ImeAction.Next,
-                ),
-                keyboardActions = KeyboardActions(
-                    onDone = { if (feedback == null) onSubmit(false) else onNext() },
-                    onNext = { onNext() },
-                ),
-                modifier = Modifier.fillMaxWidth(),
+            WordInputs(
+                session = session,
+                requesters = requesters,
+                verdict = feedback?.attempt?.verdict,
+                onDone = { if (feedback == null) onSubmit(false) else onNext() },
             )
             Spacer(Modifier.height(12.dp))
             if (feedback == null) {
@@ -224,6 +221,84 @@ private fun Quiz(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+        }
+    }
+}
+
+/**
+ * 단어별 입력칸(말해보카식). 칸 폭은 그 단어 글자 수만큼(더 길게 치면 늘어난다), 띄어쓰기는 치지 않는다.
+ * Montage에 작은 칸 입력이 없어 BasicTextField에 Montage `framedStyle` 테두리·토큰을 입혔다.
+ * 피드백 중에는 입력을 받지 않고 단어마다 맞음/틀림 색을 보여 준다.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WordInputs(
+    session: ReviewSession,
+    requesters: List<FocusRequester>,
+    verdict: AnswerCheck.Verdict?,
+    onDone: () -> Unit,
+) {
+    val c = DesignSystemTheme.colors
+    val t = DesignSystemTheme.typography
+    val style = t.headline1Medium.copy(textAlign = TextAlign.Center)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // 글자 하나 폭의 근사(숫자 0 기준). 칸 = 글자 수 + 1칸 여유 + 좌우 안쪽 여백.
+    val charW = remember(style, density) { with(density) { measurer.measure("0000000000", style).size.width.toDp() / 10 } }
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        session.slots.forEachIndexed { i, value ->
+            val target = session.targets.getOrElse(i) { "" }
+            val typedW = if (value.text.isEmpty()) 0.dp else with(density) { measurer.measure(value.text, style).size.width.toDp() }
+            val width = maxOf(charW * (target.length + 1), typedW + charW) + 24.dp
+            val wordOk = WordSlots.isWordCorrect(value.text, target)
+            val wrong = verdict != null && !wordOk && verdict.outcome != Outcome.CORRECT
+            val textColor = when {
+                verdict == null -> c.foregroundNeutralPrimary
+                wordOk -> c.foregroundPositivePrimary
+                verdict.outcome == Outcome.TYPO -> c.foregroundCautionaryPrimary
+                else -> c.foregroundNegativePrimary
+            }
+            var focused by remember { mutableStateOf(false) }
+            BasicTextField(
+                value = value,
+                onValueChange = { session.onSlotChange(i, it) },
+                singleLine = true,
+                textStyle = style.copy(color = textColor),
+                cursorBrush = SolidColor(if (verdict == null) c.foregroundBrandPrimary else Color.Transparent),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    // 비밀번호 유형: 자동 완성·추천 단어가 정답을 알려주지 않도록(대부분 키보드가 영문 자판으로 바뀐다).
+                    keyboardType = KeyboardType.Password,
+                    imeAction = if (verdict == null) ImeAction.Done else ImeAction.Next,
+                ),
+                keyboardActions = KeyboardActions(onDone = { onDone() }, onNext = { onDone() }),
+                modifier = Modifier
+                    .widthIn(max = 360.dp)
+                    .width(width)
+                    .height(48.dp)
+                    .then(requesters.getOrNull(i)?.let { Modifier.focusRequester(it) } ?: Modifier)
+                    .onFocusChanged {
+                        focused = it.isFocused
+                        if (it.isFocused) session.onSlotFocused(i)
+                    }
+                    .onPreviewKeyEvent {
+                        it.type == KeyEventType.KeyDown && it.key == Key.Backspace && session.onBackspace(i)
+                    }
+                    .framedStyle(
+                        status = if (wrong) WantedFramedStyleStatus.Negative else WantedFramedStyleStatus.Normal,
+                        shape = RoundedCornerShape(12.dp),
+                        enabled = true,
+                        focused = focused && verdict == null,
+                    ),
+                decorationBox = { inner ->
+                    Box(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { inner() }
+                },
+            )
         }
     }
 }

@@ -38,14 +38,16 @@ import kotlin.math.min
 
 /**
  * 기사 문장 안 정답 자리를 글자 칸으로 보여준다(말해보카식 빈칸).
- * 칸 수 = 정답 글자 수(공백은 빈 간격). 입력한 글자가 앞 칸부터 채워지고, 힌트를 쓰면 첫 칸에 첫 글자가 보인다.
+ * 칸 수 = 정답 글자 수(공백은 빈 간격). 단어별 입력칸([typedWords], 정답 단어 순서)의 글자가 그 단어 자리에 앞부터 채워지고,
+ * 힌트를 쓰면 첫 칸에 첫 글자가 보인다.
  */
 @Composable
 fun ClozeSentence(
     sentence: String,
     start: Int,
     end: Int,
-    typed: String,
+    typedWords: List<String>,
+    focusedWord: Int,
     hintUsed: Boolean,
     style: TextStyle,
     modifier: Modifier = Modifier,
@@ -64,17 +66,21 @@ fun ClozeSentence(
         BLANK to InlineTextContent(
             Placeholder(width = (n * slotEm + 0.2f).em, height = 1.45.em, placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter),
         ) {
-            val letters = typed.filterNot { it.isWhitespace() }
             val slotW = with(LocalDensity.current) { (style.fontSize * slotEm).toDp() }
             Row(Modifier.fillMaxSize().padding(horizontal = 1.dp), horizontalArrangement = Arrangement.Center) {
-                var k = 0 // 채운 글자 인덱스
+                var w = 0 // 단어 인덱스
+                var k = 0 // 단어 안 글자 인덱스
+                var first = true // 정답 전체의 첫 글자(힌트 자리)
                 answer.forEachIndexed { i, ch ->
                     if (ch.isWhitespace()) {
+                        if (k > 0) { w++; k = 0 }
                         Box(Modifier.width(slotW).fillMaxHeight())
                     } else {
+                        val letters = typedWords.getOrNull(w).orEmpty()
                         val shown = letters.getOrNull(k)
-                        val isHint = hintUsed && k == 0
-                        val isCursor = k == letters.length
+                        val isHint = hintUsed && first
+                        first = false
+                        val isCursor = w == focusedWord && k == letters.length
                         val label = shown?.toString() ?: if (isHint) answer[i].toString() else ""
                         Box(
                             Modifier.width(slotW).fillMaxHeight().padding(horizontal = (slotW * 0.1f)),
