@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- debug 빌드에만 들어가는 개발용 화면. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 읽기 화면 시험: 샘플 기사를 넣고 바로 연다.
+             adb shell am start -n <패키지>/io.github.manig235.gloss.reader.ReaderDebugActivity
+               [-ez reset true]       샘플 기사·단어장 시드를 지우고 다시 넣기(분석도 처음부터)
+               [-ez fail true]        5번째 문단 첫 분석을 실패시키기(다시 시도 버튼 확인)
+               [-es analyzer app]     샘플 분석기 대신 앱의 Graph.analyzer 그대로 쓰기 -->
+        <activity
+            android:name="io.github.manig235.gloss.reader.ReaderDebugActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
+    </application>
+</manifest>
