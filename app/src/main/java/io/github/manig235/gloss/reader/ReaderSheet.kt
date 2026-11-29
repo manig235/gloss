@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -131,7 +133,10 @@ private fun WordSection(p: WordPopup, onKnown: () -> Unit, onRetry: () -> Unit) 
     // 표제어 줄: 기사 형태 그대로 + 저장 상태
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            Text(p.surface, style = ReaderStyle.serif(28f, 34f, FontWeight.Bold), color = colors.foregroundNeutralPrimary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(p.surface, style = ReaderStyle.serif(28f, 34f, FontWeight.Bold), color = colors.foregroundNeutralPrimary, modifier = Modifier.weight(1f, fill = false))
+                SpeakButton(text = p.surface, id = "word")
+            }
             if (info != null) {
                 val sub = buildList {
                     if (!info.lemma.equals(p.surface, ignoreCase = true)) add(info.lemma)
@@ -350,7 +355,8 @@ private fun SentenceSection(
             modifier = Modifier.size(16.dp),
         )
         Spacer(Modifier.width(6.dp))
-        Text("문장 해설", style = typo.label1Bold, color = colors.foregroundNeutralSecondary)
+        Text("문장 해설", style = typo.label1Bold, color = colors.foregroundNeutralSecondary, modifier = Modifier.weight(1f))
+        if (sentence.end <= paragraph.length) SpeakButton(text = paragraph.substring(sentence.start, sentence.end), id = "sentence", label = "문장 듣기")
     }
     Spacer(Modifier.height(12.dp))
 
@@ -417,3 +423,34 @@ private fun SentenceSection(
 
 /** 시트 최대 높이(화면 비율). 읽기 화면은 누른 줄을 이 위로 올린다. */
 const val SHEET_MAX_FRACTION = 0.64f
+
+/** 영어 읽어 주기 버튼(TTS). 읽는 중에 누르면 멈춘다. Montage에 스피커 아이콘이 없어 Material 아이콘을 쓴다. */
+@Composable
+private fun SpeakButton(text: String, id: String, label: String? = null) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val speaking by io.github.manig235.gloss.tts.Speaker.speaking.collectAsStateWithLifecycle()
+    val active = speaking == id
+    val colors = DesignSystemTheme.colors
+    Row(
+        Modifier
+            .padding(start = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable {
+                if (active) io.github.manig235.gloss.tts.Speaker.stop()
+                else io.github.manig235.gloss.tts.Speaker.speak(context, text, id)
+            }
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            androidx.compose.material.icons.Icons.AutoMirrored.Outlined.VolumeUp,
+            contentDescription = label ?: "발음 듣기",
+            tint = if (active) colors.foregroundBrandPrimary else colors.foregroundNeutralTertiary,
+            modifier = Modifier.size(22.dp),
+        )
+        if (label != null) {
+            Spacer(Modifier.width(4.dp))
+            Text(label, style = DesignSystemTheme.typography.caption1Medium, color = if (active) colors.foregroundBrandPrimary else colors.foregroundNeutralTertiary)
+        }
+    }
+}

@@ -12,7 +12,7 @@ data class DictSense(val pos: String?, val ko: String)
  * 폰 안의 영한사전(위키낱말사전 기반, CC BY-SA). 단어를 누르면 AI를 기다리지 않고 바로 뜻을 보여 준다.
  * 문맥에 맞는 뜻은 AI가 이어서 준다(같은 화면에서 대체).
  *
- * 자료: assets/dict/en_ko.tsv.gz — 한 줄에 `표제어\t품사\t뜻1 | 뜻2 …`(같은 표제어 여러 줄 가능). scripts/build-dict.py로 만든다.
+ * 자료: assets/dict/en_ko.tsv.gz(APK 안에서는 풀린 en_ko.tsv) — 한 줄에 `표제어\t품사\t뜻1 | 뜻2 …`(같은 표제어 여러 줄 가능). scripts/build-dict.py로 만든다.
  * 처음 쓸 때 IO 스레드에서 한 번 읽어 메모리에 둔다([warmUp]).
  */
 object Dictionary {
@@ -57,8 +57,11 @@ object Dictionary {
 
     private fun load(context: Context): Map<String, List<DictSense>> {
         val out = HashMap<String, MutableList<DictSense>>(80_000)
-        context.assets.open("dict/en_ko.tsv.gz").use { raw ->
-            GZIPInputStream(raw).bufferedReader(Charsets.UTF_8).forEachLine { line ->
+        // 빌드 도구(aapt)가 .gz 자산을 풀고 이름에서 .gz를 떼어 넣는다 → 둘 다 시도.
+        val stream = runCatching { context.assets.open("dict/en_ko.tsv") }.getOrNull()
+            ?: GZIPInputStream(context.assets.open("dict/en_ko.tsv.gz"))
+        stream.use { raw ->
+            raw.bufferedReader(Charsets.UTF_8).forEachLine { line ->
                 val parts = line.split('\t')
                 if (parts.size < 3) return@forEachLine
                 val list = out.getOrPut(parts[0]) { ArrayList(2) }

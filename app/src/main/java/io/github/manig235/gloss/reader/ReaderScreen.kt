@@ -29,6 +29,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -128,10 +129,32 @@ fun ReaderScreen(articleId: Long, onBack: () -> Unit) {
         }
     }
 
+    // 기사 읽어 주기(TTS): 지금 읽는 문단 번호. 화면을 떠나면 멈춘다.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val speakingId by io.github.manig235.gloss.tts.Speaker.speaking.collectAsStateWithLifecycle()
+    val readingIndex = speakingId?.takeIf { it.startsWith("p") }?.drop(1)?.toIntOrNull()
+    DisposableEffect(Unit) { onDispose { io.github.manig235.gloss.tts.Speaker.stop() } }
+    LaunchedEffect(readingIndex) {
+        // 읽는 문단을 화면 위쪽으로(0번 항목은 머리글).
+        readingIndex?.let { i -> if (listState.layoutInfo.visibleItemsInfo.none { it.index == i + 1 && it.offset >= 0 }) listState.animateScrollToItem(i + 1) }
+    }
+    fun toggleReadAloud() {
+        if (readingIndex != null) { io.github.manig235.gloss.tts.Speaker.stop(); return }
+        val paras = ui?.paragraphs ?: return
+        val from = (listState.firstVisibleItemIndex - 1).coerceIn(0, (paras.size - 1).coerceAtLeast(0))
+        io.github.manig235.gloss.tts.Speaker.speakAll(context, paras.drop(from).map { "p${it.index}" to it.text })
+    }
+
     Box(Modifier.fillMaxSize().background(colors.backgroundNeutralPrimary)) {
         Column(Modifier.fillMaxSize()) {
             WantedTopAppBar(
                 scrollableState = listState,
+                actions = {
+                    WantedTopAppBarIconButton(
+                        painter = painterResource(if (readingIndex != null) R.drawable.icon_normal_pause else R.drawable.icon_normal_play),
+                        onClick = { toggleReadAloud() },
+                    )
+                },
                 navigationIcon = {
                     WantedTopAppBarIconButton(painter = painterResource(R.drawable.icon_normal_arrow_left), onClick = onBack)
                 },
@@ -163,7 +186,7 @@ fun ReaderScreen(articleId: Long, onBack: () -> Unit) {
             when {
                 notFound -> CenterMessage("기사를 찾을 수 없어요.")
                 data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { WantedCircularLoading() }
-                else -> ArticleBody(data, popup, listState, actions, onRetry = vm::retryParagraph)
+                else -> ArticleBody(data, popup, listState, actions, onRetry = vm::retryParagraph, readingIndex = readingIndex)
             }
         }
         // WantedSnackBar의 modifier는 스낵바 본체에만 붙으므로 위치는 바깥 Box로 잡는다.
@@ -182,8 +205,10 @@ private fun ArticleBody(
     listState: androidx.compose.foundation.lazy.LazyListState,
     actions: ParagraphActions,
     onRetry: (Int) -> Unit,
+    readingIndex: Int? = null,
 ) {
     val style = ReaderStyle.body()
+    val readingColor = DesignSystemTheme.colors.surfaceBrandSubtle
     val decor = ReaderStyle.decor()
     LazyColumn(
         state = listState,
@@ -197,8 +222,15 @@ private fun ArticleBody(
         items(data.paragraphs, key = { it.index }, contentType = { "p" }) { p ->
             Column(Modifier.widthIn(max = ReaderStyle.maxWidth).fillMaxWidth().padding(horizontal = ReaderStyle.sideMargin)) {
                 ParagraphStatus(p.state, onRetry = { onRetry(p.index) })
+                val reading = readingIndex == p.index
                 val hl = popup?.takeIf { it.paragraphIndex == p.index }
                 ReaderParagraph(
+                    modifier = if (reading) Modifier.drawBehind {
+                        val pad = 8.dp.toPx()
+                        drawRoundRect(readingColor, topLeft = androidx.compose.ui.geometry.Offset(-pad, -pad / 2),
+                            size = androidx.compose.ui.geometry.Size(size.width + pad * 2, size.height + pad),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(pad))
+                    } else Modifier,
                     para = p,
                     highlight = hl?.highlight,
                     highlightIsSentence = hl is SentencePopup,
