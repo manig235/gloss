@@ -1,0 +1,75 @@
+name: Android
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CODEX_VERSION: rust-v0.170.0
+
+jobs:
+  build:
+    name: Tests and debug build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      # Codex 바이너리는 저장소에 없다. 고정 버전을 받아(sha256 검증) 캐시한다.
+      - name: Restore pinned Codex runtime
+        id: codex-cache
+        uses: actions/cache/restore@v6
+        with:
+          key: ${{ runner.os }}-codex-${{ env.CODEX_VERSION }}-${{ hashFiles('scripts/fetch-codex.sh', 'scripts/prepare-codex-runtime.py') }}
+          path: |
+            app/src/main/jniLibs/arm64-v8a/libcodex.so
+            app/src/main/jniLibs/arm64-v8a/libcodex-code-mode-host.so
+            app/src/main/assets/cacert.pem
+            app/src/main/assets/codex-version.txt
+      - name: Fetch pinned Codex runtime
+        if: steps.codex-cache.outputs.cache-hit != 'true'
+        run: bash scripts/fetch-codex.sh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Save pinned Codex runtime
+        if: steps.codex-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          key: ${{ steps.codex-cache.outputs.cache-primary-key }}
+          path: |
+            app/src/main/jniLibs/arm64-v8a/libcodex.so
+            app/src/main/jniLibs/arm64-v8a/libcodex-code-mode-host.so
+            app/src/main/assets/cacert.pem
+            app/src/main/assets/codex-version.txt
+      - name: Unit tests and debug build
+        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug
+      - name: Save reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports-${{ github.run_attempt }}
+          path: |
+            app/build/reports/
+            app/build/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
