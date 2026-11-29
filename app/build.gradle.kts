@@ -69,6 +69,10 @@ android {
     }
 
     buildTypes {
+        // 개발용(debug) 빌드도 같은 키로 서명한다(키가 있을 때): 배포본 위에 개발 빌드를, 개발 빌드 위에 배포본을 지우지 않고 설치할 수 있다.
+        debug {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
