@@ -54,6 +54,20 @@ class TodayPickerTest {
     }
 
     @Test
+    fun skipsPuzzlesCartoonsAndNewsletterPromos() {
+        val junk = listOf(
+            "Solution to Evan Birnholz’s Nov. 29 crossword, ‘Redesigning Cities’",
+            "Pepper…and Salt",
+            "The War Room newsletter: The best armies in history",
+            "Arts Calendar: Happenings for the Week of November 30",
+            "Watch: Flames rise from burning ship",
+        ).mapIndexed { i, t -> item("a", "culture", i, 1).copy(title = t) }
+        val good = item("b", "world", 9, 1)
+        val p = TodayPicker.pick(junk + good, now, 1) { false }
+        assertEquals(listOf(good.url), p.all.map { it.url })
+    }
+
+    @Test
     fun prefersRecent48h_butFallsBackWhenTooFew() {
         val recent = (1..5).map { item("s$it", "world", it, it.toLong()) }
         val old = (6..9).map { item("s$it", "world", it, 24L * 10) }

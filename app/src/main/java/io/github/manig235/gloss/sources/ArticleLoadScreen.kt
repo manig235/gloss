@@ -213,6 +213,8 @@ private class LoadController(
     var progress by mutableIntStateOf(0)
     var pageLoading by mutableStateOf(false)
     var pageUrl by mutableStateOf<String?>(null)
+    /** 사이트 안에서 뒤로 갈 수 있다(상단 아이콘을 ← 로). */
+    var canGoBack by mutableStateOf(false)
     var extracting by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
     var urlInput by mutableStateOf("")
@@ -456,6 +458,10 @@ private class LoadController(
             pageUrl = url
         }
 
+        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+            canGoBack = view.canGoBack()
+        }
+
         override fun onPageCommitVisible(view: WebView, url: String?) {
             // 광고 때문에 onPageFinished가 한참 늦는 사이트: 화면이 그려지면 미리 한 번 시도.
             if (phase is Phase.Fetching && autoJob?.isActive != true) scheduleAuto(2_500)
@@ -528,7 +534,7 @@ private fun TopBar(ctl: LoadController, onClose: () -> Unit, onBack: () -> Unit)
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
     val phase = ctl.phase
-    val canStepBack = phase is Phase.Browse && (ctl.webView.canGoBack() || phase.reason == Reason.MANUAL)
+    val canStepBack = phase is Phase.Browse && ctl.canGoBack
     WantedTopAppBar(
         windowInsets = WindowInsets(0),
         navigationIcon = {
@@ -582,8 +588,7 @@ private fun Banner(reason: Reason, source: Source?) {
             Icons.Outlined.Lock,
             "구독 계정으로 로그인한 뒤 '본문 가져오기'를 눌러 주세요",
             buildString {
-                append(if (source?.paid == true) "${source.name}는 구독이 필요한 매체예요. " else "")
-                append("로그인은 매체 페이지에서 직접 하고, 비밀번호는 앱에 저장되지 않아요.")
+                append("로그인은 매체 페이지에서 직접 해요. 비밀번호는 앱에 저장되지 않아요.")
                 source?.note?.let { append("\n").append(it) }
             },
         )

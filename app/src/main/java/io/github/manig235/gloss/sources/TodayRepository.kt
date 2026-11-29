@@ -199,6 +199,14 @@ object TodayPicker {
     const val RECENT_MS = 48L * 60 * 60 * 1000
     const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
 
+    /** 읽을거리가 아닌 항목(퍼즐 정답, 만평, 뉴스레터 홍보, 일정표, 정정 공지 등) — 제목으로 거른다. */
+    private val NOT_READING = Regex(
+        "crossword|sudoku|wordle|\\bquiz\\b|puzzle|horoscope|newsletter:|^pepper\\W*and salt|^solution to|" +
+            "^corrections?\\b|corrections and clarifications|^arts calendar|in pictures|photos of the (day|week)|" +
+            "^(watch|video|listen|podcast|live)\\s*[:|–-]|cartoon",
+        RegexOption.IGNORE_CASE,
+    )
+
     fun pick(
         items: List<FeedItem>,
         now: Long,
@@ -210,7 +218,7 @@ object TodayPicker {
         val need = 1 + othersCount
         val unique = LinkedHashMap<String, FeedItem>()
         for (it in items) {
-            if (it.url in unique || !ArticleUrl.looksLikeArticle(it.url)) continue
+            if (it.url in unique || !ArticleUrl.looksLikeArticle(it.url) || NOT_READING.containsMatchIn(it.title)) continue
             unique[it.url] = it
         }
         val fresh = unique.values.filter { !known(it.url) }
