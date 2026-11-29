@@ -1,0 +1,113 @@
+package io.github.manig235.gloss.data
+
+/**
+ * Gloss의 공통 데이터 모델. 저장은 [GlossDb](SQLite)가 맡는다.
+ * 문자 위치(start/end)는 모두 해당 문단 text 안의 UTF-16 인덱스이고 end는 포함하지 않는다.
+ */
+
+/** 기사 출처 매체. id는 sources/SourceCatalog의 id("nyt", "guardian", …) 또는 공유로 받은 기사면 "web". */
+data class Article(
+    val id: Long = 0,
+    val url: String,
+    val sourceId: String,
+    val title: String,
+    val byline: String? = null,
+    val publishedAt: Long? = null,
+    val fetchedAt: Long = System.currentTimeMillis(),
+    val readAt: Long? = null,
+)
+
+enum class AnalysisState(val code: Int) {
+    PENDING(0), RUNNING(1), DONE(2), FAILED(3);
+    companion object { fun of(code: Int) = entries.firstOrNull { it.code == code } ?: PENDING }
+}
+
+data class Paragraph(
+    val articleId: Long,
+    val index: Int,
+    val text: String,
+    val state: AnalysisState = AnalysisState.PENDING,
+)
+
+/** 문단 안 한 문장. translationKo는 미리 분석 때 만드는 짧은 해석, explanationKo는 누를 때 만드는 구조 해설. */
+data class Sentence(
+    val articleId: Long,
+    val paragraphIndex: Int,
+    val index: Int,
+    val start: Int,
+    val end: Int,
+    val translationKo: String? = null,
+    val explanationKo: String? = null,
+)
+
+/** 단어 또는 숙어 하나에 대한 문맥 해설. 미리 분석 결과와 즉석 조회 결과가 같은 모양이다. */
+data class WordInfo(
+    val surface: String,          // 기사에 나온 형태 그대로 (mitigated)
+    val lemma: String,            // 기본형 (mitigate), 숙어면 기본형 구 (collateral damage)
+    val isPhrase: Boolean,
+    val meaningKo: String,        // 이 문장에서의 뜻 (부수적인)
+    val pos: String? = null,      // 품사 (adj., v., n., phrase …)
+    val ipa: String? = null,
+    val synonyms: List<String> = emptyList(),
+    val antonyms: List<String> = emptyList(),
+    val exampleEn: String? = null,
+    val exampleKo: String? = null,
+)
+
+/** 문단 안에서 [WordInfo]가 붙은 위치. */
+data class Annotation(
+    val id: Long = 0,
+    val articleId: Long,
+    val paragraphIndex: Int,
+    val start: Int,
+    val end: Int,
+    val info: WordInfo,
+)
+
+/** FSRS 카드 상태. */
+enum class CardState(val code: Int) {
+    NEW(0), LEARNING(1), REVIEW(2), RELEARNING(3);
+    companion object { fun of(code: Int) = entries.firstOrNull { it.code == code } ?: NEW }
+}
+
+/**
+ * 단어장 카드. 단어를 누르면 자동으로 만들어진다(lemma 기준 하나).
+ * sentence는 처음 만난 기사 문장이고, 퀴즈는 그 안의 [answerStart, answerEnd)를 빈칸으로 만든다(정답 = 그 부분 문자열).
+ */
+data class Card(
+    val id: Long = 0,
+    val info: WordInfo,
+    val sentence: String,
+    val answerStart: Int,
+    val answerEnd: Int,
+    val articleId: Long?,
+    val articleTitle: String?,
+    val articleUrl: String?,
+    val createdAt: Long = System.currentTimeMillis(),
+    // FSRS
+    val due: Long = System.currentTimeMillis(),
+    val stability: Double = 0.0,
+    val difficulty: Double = 0.0,
+    val reps: Int = 0,
+    val lapses: Int = 0,
+    val state: CardState = CardState.NEW,
+    val lastReview: Long? = null,
+) {
+    val answer: String get() = sentence.substring(answerStart, answerEnd)
+}
+
+/** FSRS 평가. 퀴즈는 사용자가 버튼을 누르지 않고 결과로 자동 판정한다. */
+enum class Rating(val code: Int) { AGAIN(1), HARD(2), GOOD(3), EASY(4) }
+
+data class ReviewLog(
+    val id: Long = 0,
+    val cardId: Long,
+    val reviewedAt: Long,
+    val rating: Rating,
+    val typed: String,
+    val elapsedMs: Long,
+    val hintUsed: Boolean,
+    val typo: Boolean,
+    /** "quiz" = 복습 퀴즈, "reencounter" = 새 기사에서 단어장 단어를 다시 누름. */
+    val kind: String = "quiz",
+)

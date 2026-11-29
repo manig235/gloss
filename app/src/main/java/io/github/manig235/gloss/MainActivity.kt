@@ -1,0 +1,105 @@
+package io.github.manig235.gloss
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.wanted.android.wanted.design.theme.DesignSystemTheme
+import io.github.manig235.gloss.home.HomeScreen
+import io.github.manig235.gloss.onboarding.OnboardingScreen
+import io.github.manig235.gloss.reader.ReaderScreen
+import io.github.manig235.gloss.review.ReviewScreen
+import io.github.manig235.gloss.settings.SettingsScreen
+import io.github.manig235.gloss.sources.ArticleLoadScreen
+import io.github.manig235.gloss.vocab.VocabScreen
+
+class MainActivity : ComponentActivity() {
+
+    /** "공유 → Gloss"로 받은 URL. NavHost가 준비되면 소비한다. */
+    private val sharedUrl = mutableStateOf<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        sharedUrl.value = extractUrl(intent)
+        setContent {
+            DesignSystemTheme {
+                val nav = rememberNavController()
+                GlossNavHost(nav)
+                val url = sharedUrl.value
+                LaunchedEffect(url) {
+                    if (url != null && Graph.settings.onboardingDone) {
+                        nav.navigate(Routes.load(url))
+                        sharedUrl.value = null
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        extractUrl(intent)?.let { sharedUrl.value = it }
+    }
+
+    private fun extractUrl(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_SEND) return null
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return null
+        return URL.find(text)?.value
+    }
+
+    private companion object {
+        val URL = Regex("https?://\\S+")
+    }
+}
+
+@Composable
+private fun GlossNavHost(nav: NavHostController) {
+    val start = if (Graph.settings.onboardingDone) Routes.HOME else Routes.ONBOARDING
+    NavHost(navController = nav, startDestination = start) {
+        composable(Routes.ONBOARDING) {
+            OnboardingScreen(onDone = {
+                nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
+            })
+        }
+        composable(Routes.HOME) {
+            HomeScreen(
+                onOpenArticle = { id -> nav.navigate(Routes.reader(id)) },
+                onOpenUrl = { url -> nav.navigate(Routes.load(url)) },
+                onReview = { nav.navigate(Routes.REVIEW) },
+                onVocab = { nav.navigate(Routes.VOCAB) },
+                onSettings = { nav.navigate(Routes.SETTINGS) },
+            )
+        }
+        composable(
+            Routes.LOAD,
+            arguments = listOf(navArgument("url") { type = NavType.StringType; nullable = true }),
+        ) { entry ->
+            val url = entry.arguments?.getString("url")
+            ArticleLoadScreen(
+                url = url,
+                onLoaded = { id -> nav.navigate(Routes.reader(id)) { popUpTo(Routes.HOME) } },
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable(
+            Routes.READER,
+            arguments = listOf(navArgument("articleId") { type = NavType.LongType }),
+        ) { entry ->
+            ReaderScreen(articleId = entry.arguments!!.getLong("articleId"), onBack = { nav.popBackStack() })
+        }
+        composable(Routes.REVIEW) { ReviewScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.VOCAB) { VocabScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.SETTINGS) { SettingsScreen(onBack = { nav.popBackStack() }) }
+    }
+}
