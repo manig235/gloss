@@ -1,0 +1,388 @@
+package io.github.manig235.gloss.reader
+
+import android.net.Uri
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.manig235.gloss.Graph
+import io.github.manig235.gloss.ai.AnalysisQueue
+import io.github.manig235.gloss.ai.AnalyzerException
+import io.github.manig235.gloss.data.AnalysisState
+import io.github.manig235.gloss.data.Annotation
+import io.github.manig235.gloss.data.Article
+import io.github.manig235.gloss.data.Card
+import io.github.manig235.gloss.data.Sentence
+import io.github.manig235.gloss.data.WordInfo
+import io.github.manig235.gloss.review.Reencounter
+import io.github.manig235.gloss.sources.SourceCatalog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** 문단 하나를 그리는 데 필요한 값. 값이 같으면 Compose가 문단을 다시 그리지 않는다. */
+@Immutable
+data class ParagraphUi(
+    val index: Int,
+    val text: String,
+    val state: AnalysisState,
+    val tokens: List<Token>,
+    /** 단어장 단어(옅은 밑줄) 범위. */
+    val deckSpans: List<Span>,
+    /** 모르는 단어가 없는 문장의 끝 표시(눌러서 문장 해설). */
+    val markers: List<Span>,
+)
+
+/** 문단 안 문장 하나. storedIndex는 DB sentences 행 번호(분석 전이면 null, 간이 분리 결과). */
+@Immutable
+data class SentenceRef(val paragraphIndex: Int, val span: Span, val storedIndex: Int?, val translationKo: String?, val explanationKo: String?)
+
+@Immutable
+data class ReaderUi(
+    val article: Article,
+    val sourceName: String,
+    val paragraphs: List<ParagraphUi>,
+    /** 문단 번호 → 문장들. 문단 그리기와 분리해 둬서 해설이 저장돼도 문단은 다시 그리지 않는다. */
+    val sentences: Map<Int, List<SentenceRef>>,
+)
+
+enum class SaveStatus { Created, Existing, Reencountered }
+
+/** 아래 팝업 상태. */
+sealed interface Popup {
+    val key: Long
+    val paragraphIndex: Int
+    val sentence: Span
+    /** 본문에서 강조할 범위. */
+    val highlight: Span
+}
+
+@Immutable
+data class WordPopup(
+    override val key: Long,
+    override val paragraphIndex: Int,
+    val span: Span,
+    val surface: String,
+    val isPhrase: Boolean,
+    override val sentence: Span,
+    val info: WordInfo? = null,
+    val preAnalyzed: Boolean = false,
+    val error: String? = null,
+    val needsLogin: Boolean = false,
+    val save: SaveStatus? = null,
+) : Popup {
+    override val highlight: Span get() = span
+}
+
+@Immutable
+data class SentencePopup(
+    override val key: Long,
+    override val paragraphIndex: Int,
+    override val sentence: Span,
+) : Popup {
+    override val highlight: Span get() = sentence
+}
+
+/** 문장 구조 해설 생성 상태(세션 메모리). 저장된 해설이 있으면 그걸 우선한다. */
+@Immutable
+data class ExplainState(val text: String? = null, val loading: Boolean = false, val error: String? = null)
+
+sealed interface ReaderEvent {
+    data class Removed(val lemma: String, val card: Card?) : ReaderEvent
+}
+
+/**
+ * 읽기 화면 상태와 동작. DB 버전(articlesVersion/cardsVersion)이 바뀌면 백그라운드에서 다시 읽고,
+ * 바뀌지 않은 문단은 이전 [ParagraphUi] 인스턴스를 그대로 써서 다시 그리기를 줄인다.
+ */
+class ReaderViewModel(private val articleId: Long) : ViewModel() {
+
+    private val store = Graph.articles
+    private val vocab = Graph.vocab
+
+    private val _ui = MutableStateFlow<ReaderUi?>(null)
+    val ui: StateFlow<ReaderUi?> = _ui
+
+    private val _notFound = MutableStateFlow(false)
+    val notFound: StateFlow<Boolean> = _notFound
+
+    private val _popup = MutableStateFlow<Popup?>(null)
+    val popup: StateFlow<Popup?> = _popup
+
+    private val _explain = MutableStateFlow<Map<Pair<Int, Span>, ExplainState>>(emptyMap())
+    val explain: StateFlow<Map<Pair<Int, Span>, ExplainState>> = _explain
+
+    private val _events = MutableSharedFlow<ReaderEvent>(extraBufferCapacity = 4)
+    val events: SharedFlow<ReaderEvent> = _events
+
+    // 다시 읽을 때 쓰는 캐시(백그라운드 스레드에서만 갱신, 탭 처리에서는 읽기만).
+    @Volatile private var annotations: Map<Int, List<Annotation>> = emptyMap()
+    private val tokenCache = HashMap<Int, Pair<String, List<Token>>>()
+    private var matcherLemmas: Set<String>? = null
+    private var matcher = DeckMatcher(emptySet())
+
+    private var nextKey = 1L
+    private val lookups = HashMap<Pair<Int, Span>, Deferred<WordInfo>>()
+    /** 이번 화면에서 이미 "다시 만남"으로 기록한 카드(같은 단어를 여러 번 눌러도 한 번만). */
+    private val reencountered: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) { store.markRead(articleId) }
+        viewModelScope.launch {
+            combine(Graph.db.articlesVersion, Graph.db.cardsVersion) { a, c -> a to c }
+                .conflate()
+                .collect { withContext(Dispatchers.IO) { reload() } }
+        }
+    }
+
+    private fun reload() {
+        val article = store.get(articleId)
+        if (article == null) { _notFound.value = true; return }
+        val paragraphs = store.paragraphs(articleId)
+        val storedSentences = store.sentences(articleId).groupBy { it.paragraphIndex }
+        val anns = store.annotations(articleId).groupBy { it.paragraphIndex }
+        val lemmas = vocab.lemmas()
+        if (lemmas != matcherLemmas) { matcher = DeckMatcher(lemmas); matcherLemmas = lemmas }
+
+        val prev = _ui.value
+        val outParas = ArrayList<ParagraphUi>(paragraphs.size)
+        val outSentences = HashMap<Int, List<SentenceRef>>()
+        for (p in paragraphs) {
+            val tokens = tokenCache[p.index]?.takeIf { it.first == p.text }?.second
+                ?: ReaderText.tokenize(p.text).also { tokenCache[p.index] = p.text to it }
+            val pAnns = anns[p.index].orEmpty()
+            val deck = matcher.deckSpans(tokens, pAnns)
+            val sents = sentencesFor(p.text, p.index, storedSentences[p.index].orEmpty())
+            outSentences[p.index] = sents
+            // 모르는 단어(해설·단어장 단어)가 하나도 없는 분석된 문장에만 끝 표시를 단다.
+            val markers = if (p.state != AnalysisState.DONE) emptyList() else sents.filter { s ->
+                s.storedIndex != null &&
+                    pAnns.none { Span(it.start, it.end).overlaps(s.span) } &&
+                    deck.none { it.overlaps(s.span) }
+            }.map { it.span }
+            val ui = ParagraphUi(p.index, p.text, p.state, tokens, deck, markers)
+            val old = prev?.paragraphs?.getOrNull(outParas.size)
+            outParas += if (old == ui) old else ui
+        }
+        annotations = anns
+        _ui.value = ReaderUi(article, sourceName(article), outParas, outSentences)
+    }
+
+    private fun sentencesFor(text: String, paragraphIndex: Int, stored: List<Sentence>): List<SentenceRef> {
+        if (stored.isNotEmpty()) {
+            return stored.mapNotNull { s ->
+                ReaderText.trimmed(text, s.start, s.end)?.let { SentenceRef(paragraphIndex, it, s.index, s.translationKo, s.explanationKo) }
+            }
+        }
+        return ReaderText.splitSentences(text).map { SentenceRef(paragraphIndex, it, null, null, null) }
+    }
+
+    private fun sourceName(a: Article): String =
+        SourceCatalog.sources.firstOrNull { it.id == a.sourceId }?.name
+            ?: runCatching { Uri.parse(a.url).host?.removePrefix("www.") }.getOrNull()
+            ?: a.sourceId
+
+    // ── 문장 찾기 ──────────────────────────────────────────────
+
+    /** 범위를 포함하는(없으면 시작 위치가 든) 문장. 문장 정보가 없으면 문단 전체. */
+    fun sentenceFor(paragraphIndex: Int, span: Span): SentenceRef {
+        val ui = _ui.value
+        val list = ui?.sentences?.get(paragraphIndex).orEmpty()
+        list.firstOrNull { it.span.start <= span.start && it.span.end >= span.end }?.let { return it }
+        list.firstOrNull { span.start in it.span || span.start < it.span.start }?.let { first ->
+            // 선택이 문장 경계를 넘으면 걸친 문장들을 합친다.
+            val last = list.lastOrNull { it.span.start < span.end } ?: first
+            return if (last === first) first else SentenceRef(paragraphIndex, Span(first.span.start, last.span.end), null, null, null)
+        }
+        val text = paragraphText(paragraphIndex)
+        return SentenceRef(paragraphIndex, ReaderText.trimmed(text, 0, text.length) ?: Span(0, text.length), null, null, null)
+    }
+
+    /** 최신 DB 값 기준 문장(해석·해설 표시용). */
+    fun sentenceView(paragraphIndex: Int, span: Span): SentenceRef? =
+        _ui.value?.sentences?.get(paragraphIndex)?.firstOrNull { it.span == span }
+
+    fun paragraphText(index: Int): String = _ui.value?.paragraphs?.getOrNull(index)?.text.orEmpty()
+
+    // ── 사용자 동작 ────────────────────────────────────────────
+
+    fun onFirstVisibleParagraph(index: Int) = AnalysisQueue.prioritize(articleId, index)
+
+    fun retryParagraph(index: Int) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { store.setParagraphState(articleId, index, AnalysisState.PENDING) }
+            AnalysisQueue.prioritize(articleId, index)
+            AnalysisQueue.start(articleId)
+        }
+    }
+
+    /** 짧게 누른 단어(isPhrase=false) 또는 길게 눌러 끈 숙어(isPhrase=true). */
+    fun openWord(paragraphIndex: Int, selection: Span, isPhrase: Boolean) {
+        val para = _ui.value?.paragraphs?.getOrNull(paragraphIndex) ?: return
+        val anns = annotations[paragraphIndex].orEmpty()
+        val ann = if (isPhrase) ReaderText.exactAnnotation(anns, selection.start, selection.end)
+        else ReaderText.coveringAnnotation(anns, selection.start, selection.end)
+        val span = ann?.let { Span(it.start, it.end) } ?: selection
+        val surface = para.text.substring(span.start, span.end)
+        val sentence = sentenceFor(paragraphIndex, span)
+        val wasDeck = para.deckSpans.any { it.overlaps(span) }
+        val key = nextKey++
+        _popup.value = WordPopup(
+            key = key, paragraphIndex = paragraphIndex, span = span, surface = surface,
+            isPhrase = isPhrase || ann?.info?.isPhrase == true, sentence = sentence.span,
+            info = ann?.info, preAnalyzed = ann != null,
+        )
+        requestExplanation(sentence)
+        if (ann != null) {
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) { store.logTap(ann.info.lemma, null, true) }
+                saveCard(key, ann.info, paragraphIndex, span, sentence.span, wasDeck)
+            }
+        } else {
+            lookup(key, paragraphIndex, span, surface, isPhrase, sentence.span, wasDeck)
+        }
+    }
+
+    /** 단어가 아닌 곳(문장 뒤 공백·구두점)을 누름 → 그 자리 앞의 문장 해설. */
+    fun openSentence(paragraphIndex: Int, offset: Int) {
+        val list = _ui.value?.sentences?.get(paragraphIndex).orEmpty()
+        val s = list.lastOrNull { it.span.start <= offset } ?: list.firstOrNull() ?: return
+        _popup.value = SentencePopup(nextKey++, paragraphIndex, s.span)
+        requestExplanation(s)
+    }
+
+    fun openSentenceSpan(paragraphIndex: Int, span: Span) {
+        val s = sentenceView(paragraphIndex, span) ?: sentenceFor(paragraphIndex, span)
+        _popup.value = SentencePopup(nextKey++, paragraphIndex, s.span)
+        requestExplanation(s)
+    }
+
+    fun retryPopup() {
+        val p = _popup.value as? WordPopup ?: return
+        _popup.value = null
+        openWord(p.paragraphIndex, p.span, p.isPhrase)
+    }
+
+    fun retryExplanation() {
+        val p = _popup.value ?: return
+        val ref = sentenceView(p.paragraphIndex, p.sentence) ?: sentenceFor(p.paragraphIndex, p.sentence)
+        _explain.update { it - (p.paragraphIndex to p.sentence) }
+        requestExplanation(ref)
+    }
+
+    fun closePopup() { _popup.value = null }
+
+    /** "아는 단어": 단어장에서 빼고, 되돌리기용으로 지운 카드를 이벤트로 넘긴다. */
+    fun markKnown() {
+        val p = _popup.value as? WordPopup ?: return
+        val lemma = p.info?.lemma ?: return
+        _popup.value = null
+        viewModelScope.launch {
+            val old = withContext(Dispatchers.IO) {
+                vocab.byLemma(lemma)?.also { vocab.deleteByLemma(lemma) }
+            }
+            _events.emit(ReaderEvent.Removed(lemma, old))
+        }
+    }
+
+    fun undoRemove(card: Card) {
+        viewModelScope.launch(Dispatchers.IO) { vocab.addFromTap(card.copy(id = 0)) }
+    }
+
+    // ── 내부 ──────────────────────────────────────────────────
+
+    private fun lookup(key: Long, paragraphIndex: Int, span: Span, surface: String, isPhrase: Boolean, sentence: Span, wasDeck: Boolean) {
+        val sentenceText = paragraphText(paragraphIndex).substring(sentence.start, sentence.end)
+        val lookupKey = paragraphIndex to span
+        val deferred = lookups[lookupKey]?.takeIf { it.isActive } ?: viewModelScope.async(Dispatchers.IO) {
+            val raw = Graph.analyzer.lookup(surface, sentenceText)
+            val info = raw.copy(surface = surface, isPhrase = isPhrase || raw.isPhrase)
+            store.addAnnotation(Annotation(articleId = articleId, paragraphIndex = paragraphIndex, start = span.start, end = span.end, info = info))
+            store.logTap(info.lemma, null, false)
+            info
+        }.also { lookups[lookupKey] = it }
+        viewModelScope.launch {
+            try {
+                val info = deferred.await()
+                updateWord(key) { it.copy(info = info, error = null) }
+                saveCard(key, info, paragraphIndex, span, sentence, wasDeck)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lookups.remove(lookupKey)
+                updateWord(key) {
+                    it.copy(
+                        error = if ((e as? AnalyzerException)?.needsLogin == true) "ChatGPT 로그인이 필요해요." else "뜻을 가져오지 못했어요.",
+                        needsLogin = (e as? AnalyzerException)?.needsLogin == true,
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun saveCard(key: Long, info: WordInfo, paragraphIndex: Int, span: Span, sentence: Span, wasDeck: Boolean) {
+        val ui = _ui.value ?: return
+        val text = paragraphText(paragraphIndex)
+        val (sentText, aStart, aEnd) = ReaderText.cardSpan(text, sentence.start, sentence.end, span.start, span.end)
+        val card = Card(
+            info = info.copy(surface = text.substring(span.start, span.end)),
+            sentence = sentText, answerStart = aStart, answerEnd = aEnd,
+            articleId = articleId, articleTitle = ui.article.title, articleUrl = ui.article.url,
+        )
+        val status = withContext(Dispatchers.IO) {
+            val existing = vocab.byLemma(info.lemma)
+            val (id, created) = vocab.addFromTap(card)
+            when {
+                created -> SaveStatus.Created
+                id in reencountered -> SaveStatus.Reencountered
+                // 다른 기사에서 저장한 단어장 단어(밑줄)를 다시 누름 = 기억 안 남 → 복습 앞당김.
+                wasDeck && existing?.articleId != articleId -> {
+                    Reencounter.record(id)
+                    reencountered += id
+                    SaveStatus.Reencountered
+                }
+                else -> SaveStatus.Existing
+            }
+        }
+        updateWord(key) { it.copy(save = status) }
+    }
+
+    private fun updateWord(key: Long, f: (WordPopup) -> WordPopup) {
+        _popup.update { p -> if (p is WordPopup && p.key == key) f(p) else p }
+    }
+
+    private fun requestExplanation(ref: SentenceRef) {
+        if (ref.explanationKo != null) return
+        val k = ref.paragraphIndex to ref.span
+        val cur = _explain.value[k]
+        if (cur != null && (cur.loading || cur.text != null)) return
+        _explain.update { it + (k to ExplainState(loading = true)) }
+        val paragraph = paragraphText(ref.paragraphIndex)
+        val sentenceText = paragraph.substring(ref.span.start, ref.span.end)
+        viewModelScope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) {
+                    val t = Graph.analyzer.explainSentence(sentenceText, paragraph)
+                    // 분석이 그 사이에 끝났을 수도 있으니 저장 직전에 문장 행을 다시 찾는다.
+                    val idx = ref.storedIndex ?: sentenceView(ref.paragraphIndex, ref.span)?.storedIndex
+                    if (idx != null) store.setSentenceExplanation(articleId, ref.paragraphIndex, idx, t)
+                    t
+                }
+                _explain.update { it + (k to ExplainState(text = text)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _explain.update { it + (k to ExplainState(error = "해설을 만들지 못했어요.")) }
+            }
+        }
+    }
+}

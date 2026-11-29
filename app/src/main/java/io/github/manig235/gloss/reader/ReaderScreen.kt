@@ -1,14 +1,266 @@
 package io.github.manig235.gloss.reader
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.wanted.android.designsystem.R
+import com.wanted.android.wanted.design.actions.button.textbutton.WantedTextButton
+import com.wanted.android.wanted.design.actions.button.textbutton.WantedTextButtonColor
+import com.wanted.android.wanted.design.actions.button.textbutton.WantedTextButtonSize
+import com.wanted.android.wanted.design.feedback.snackbar.WantedSnackBar
+import com.wanted.android.wanted.design.feedback.snackbar.WantedSnackbarVisuals
+import com.wanted.android.wanted.design.loading.loading.WantedCircularLoading
+import com.wanted.android.wanted.design.navigations.topbar.WantedTopAppBar
+import com.wanted.android.wanted.design.navigations.topbar.WantedTopAppBarIconButton
+import com.wanted.android.wanted.design.theme.DesignSystemTheme
+import io.github.manig235.gloss.ai.AnalysisQueue
+import io.github.manig235.gloss.data.AnalysisState
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-/** 자리표시 화면. reader/ 담당 작업이 실제 화면으로 교체한다(시그니처는 MainActivity와 맞춘다). */
+/** 읽기 화면. 단어를 누르면 아래 팝업으로 뜻을 보여 주고 단어장에 자동 저장한다. */
 @Composable
 fun ReaderScreen(articleId: Long, onBack: () -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("읽기") }
+    val vm: ReaderViewModel = viewModel(key = "reader-$articleId") { ReaderViewModel(articleId) }
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val notFound by vm.notFound.collectAsStateWithLifecycle()
+    val popup by vm.popup.collectAsStateWithLifecycle()
+    val colors = DesignSystemTheme.colors
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    DisposableEffect(articleId) {
+        AnalysisQueue.start(articleId)
+        onDispose { AnalysisQueue.stop(articleId) }
+    }
+    // 보고 있는 문단부터 분석하도록 앞당긴다(0번 항목은 머리글).
+    LaunchedEffect(listState) {
+        snapshotFlow { (listState.firstVisibleItemIndex - 1).coerceAtLeast(0) }
+            .distinctUntilChanged()
+            .collect { vm.onFirstVisibleParagraph(it) }
+    }
+    LaunchedEffect(vm) {
+        vm.events.collect { e ->
+            when (e) {
+                is ReaderEvent.Removed -> {
+                    val r = snackbar.showSnackbar(
+                        WantedSnackbarVisuals(message = "‘${e.lemma}’을(를) 단어장에서 뺐어요", actionLabel = if (e.card != null) "되돌리기" else null),
+                    )
+                    if (r == SnackbarResult.ActionPerformed) e.card?.let(vm::undoRemove)
+                }
+            }
+        }
+    }
+
+    val headerGone by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    val screenH = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    // 팝업이 단어를 가리지 않도록, 누른 줄이 화면 아래쪽이면 위로 올린다.
+    fun reveal(bottomY: Float) {
+        val target = screenH * 0.36f
+        if (bottomY > screenH * 0.48f) scope.launch { listState.animateScrollBy(bottomY - target) }
+    }
+    val actions = remember(vm) {
+        object : ParagraphActions {
+            override fun onWord(paragraph: Int, span: Span, bottomY: Float) { reveal(bottomY); vm.openWord(paragraph, span, isPhrase = false) }
+            override fun onPhrase(paragraph: Int, span: Span, bottomY: Float) { reveal(bottomY); vm.openWord(paragraph, span, isPhrase = true) }
+            override fun onSentenceGap(paragraph: Int, offset: Int, bottomY: Float) { reveal(bottomY); vm.openSentence(paragraph, offset) }
+            override fun onMarker(paragraph: Int, sentence: Span, bottomY: Float) { reveal(bottomY); vm.openSentenceSpan(paragraph, sentence) }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(colors.backgroundNeutralPrimary)) {
+        Column(Modifier.fillMaxSize()) {
+            WantedTopAppBar(
+                scrollableState = listState,
+                navigationIcon = {
+                    WantedTopAppBarIconButton(painter = painterResource(R.drawable.icon_normal_arrow_left), onClick = onBack)
+                },
+                title = {
+                    val a = ui
+                    if (a != null) {
+                        AnimatedContent(
+                            targetState = headerGone,
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            label = "title",
+                        ) { gone ->
+                            Text(
+                                text = if (gone) a.article.title else a.sourceName,
+                                style = if (gone) DesignSystemTheme.typography.headline2Bold else DesignSystemTheme.typography.headline2Medium,
+                                color = if (gone) colors.foregroundNeutralPrimary else colors.foregroundNeutralSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                },
+            )
+            val data = ui
+            when {
+                notFound -> CenterMessage("기사를 찾을 수 없어요.")
+                data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { WantedCircularLoading() }
+                else -> ArticleBody(data, popup, listState, actions, onRetry = vm::retryParagraph)
+            }
+        }
+        WantedSnackBar(
+            snackbarHostState = snackbar,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+        )
+    }
+
+    ReaderSheet(popup = popup, vm = vm)
 }
+
+@Composable
+private fun ArticleBody(
+    data: ReaderUi,
+    popup: Popup?,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    actions: ParagraphActions,
+    onRetry: (Int) -> Unit,
+) {
+    val style = ReaderStyle.body()
+    val decor = ReaderStyle.decor()
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        contentPadding = PaddingValues(bottom = 24.dp),
+    ) {
+        item(key = "header", contentType = "header") {
+            ArticleHeader(data, Modifier.widthIn(max = ReaderStyle.maxWidth).fillMaxWidth())
+        }
+        items(data.paragraphs, key = { it.index }, contentType = { "p" }) { p ->
+            Column(Modifier.widthIn(max = ReaderStyle.maxWidth).fillMaxWidth().padding(horizontal = ReaderStyle.sideMargin)) {
+                ParagraphStatus(p.state, onRetry = { onRetry(p.index) })
+                val hl = popup?.takeIf { it.paragraphIndex == p.index }
+                ReaderParagraph(
+                    para = p,
+                    highlight = hl?.highlight,
+                    highlightIsSentence = hl is SentencePopup,
+                    style = style,
+                    decor = decor,
+                    actions = actions,
+                )
+            }
+        }
+        item(key = "footer", contentType = "footer") {
+            Column(Modifier.widthIn(max = ReaderStyle.maxWidth).fillMaxWidth().padding(horizontal = ReaderStyle.sideMargin)) {
+                Spacer(Modifier.height(36.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(DesignSystemTheme.colors.lineNeutralSecondary))
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "끝까지 읽었어요",
+                    style = DesignSystemTheme.typography.label1Medium,
+                    color = DesignSystemTheme.colors.foregroundNeutralQuaternary,
+                )
+                Spacer(Modifier.height(40.dp))
+                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArticleHeader(data: ReaderUi, modifier: Modifier = Modifier) {
+    val colors = DesignSystemTheme.colors
+    val typo = DesignSystemTheme.typography
+    val a = data.article
+    Column(modifier.padding(horizontal = ReaderStyle.sideMargin).padding(top = 12.dp)) {
+        Text(data.sourceName, style = typo.label1Bold, color = colors.foregroundBrandPrimary)
+        Spacer(Modifier.height(10.dp))
+        Text(a.title, style = ReaderStyle.title(), color = colors.foregroundNeutralPrimary)
+        Spacer(Modifier.height(14.dp))
+        val meta = listOfNotNull(a.byline?.takeIf { it.isNotBlank() }, formatDate(a.publishedAt ?: a.fetchedAt)).joinToString("  ·  ")
+        Text(meta, style = typo.label1Regular, color = colors.foregroundNeutralTertiary)
+        Spacer(Modifier.height(22.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.lineNeutralSecondary))
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "단어를 누르면 뜻이 나오고 단어장에 저장돼요. 길게 눌러 끌면 숙어를 고를 수 있어요.",
+            style = typo.caption1Regular,
+            color = colors.foregroundNeutralQuaternary,
+        )
+    }
+}
+
+/** 문단 위 고정 높이 줄: 분석 중/실패 표시. 높이가 늘 같아서 분석 결과가 와도 본문이 밀리지 않는다. */
+@Composable
+private fun ParagraphStatus(state: AnalysisState, onRetry: () -> Unit) {
+    val colors = DesignSystemTheme.colors
+    Box(Modifier.fillMaxWidth().height(ReaderStyle.paragraphGap), contentAlignment = Alignment.CenterEnd) {
+        when (state) {
+            AnalysisState.RUNNING -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                WantedCircularLoading(size = 12.dp)
+                Text("분석 중", style = DesignSystemTheme.typography.caption1Medium, color = colors.foregroundNeutralQuaternary)
+            }
+            AnalysisState.FAILED -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("분석하지 못했어요", style = DesignSystemTheme.typography.caption1Medium, color = colors.foregroundNeutralTertiary)
+                WantedTextButton(
+                    text = "다시 시도",
+                    size = WantedTextButtonSize.SMALL,
+                    color = WantedTextButtonColor.PRIMARY,
+                    leadingDrawable = R.drawable.icon_normal_refresh,
+                    onClick = onRetry,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun CenterMessage(text: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(text, style = DesignSystemTheme.typography.body1Medium, color = DesignSystemTheme.colors.foregroundNeutralTertiary)
+    }
+}
+
+private val DATE = DateTimeFormatter.ofPattern("yyyy년 M월 d일", Locale.KOREAN)
+private fun formatDate(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DATE)
