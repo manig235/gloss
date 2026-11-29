@@ -33,6 +33,9 @@ class GlossSettings(context: Context) {
     fun topicsFor(sourceId: String): Set<String> =
         p.getStringSet("topics_$sourceId", null)?.toSet() ?: topics
 
+    /** 이 매체가 공통 주제 대신 자기 주제를 쓰는가(설정 화면 표시용). */
+    fun hasTopicsOverride(sourceId: String): Boolean = p.contains("topics_$sourceId")
+
     fun setTopicsFor(sourceId: String, value: Set<String>?) = edit {
         if (value == null) remove("topics_$sourceId") else putStringSet("topics_$sourceId", value)
     }
