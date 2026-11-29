@@ -30,5 +30,11 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- Codex 실행·ChatGPT 로그인 중에만 뜨는 포그라운드 서비스(백그라운드 DNS 차단 회피). codex/CodexService -->
+        <service
+            android:name=".codex.CodexService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

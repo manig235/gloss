@@ -1,0 +1,46 @@
+# 제3자 자료와 라이선스
+
+Gloss(Apache-2.0)에 함께 배포하거나 빌드에 쓰는 외부 자료.
+
+## 흔한 영어 단어 목록 — `app/src/main/resources/io/github/manig235/gloss/ai/common_words.txt`
+
+- 내용: 빈도순 영어 기본형(lemma) 5000개, 한 줄에 하나. `ai/WordFrequency`가 읽는다(미리 분석에서 뺄 흔한 단어 `skipTopN`).
+- 원본: [IlyaSemenov/wikipedia-word-frequency](https://github.com/IlyaSemenov/wikipedia-word-frequency)
+  `results/enwiki-2023-04-13.txt`(영어 위키백과 단어 빈도), **MIT License**, Copyright (c) 2015 Ilya Semenov.
+  원본 앞 8만 줄만 썼다.
+- 가공(`scripts/build-word-list.py`):
+  - 시스템 사전 `/usr/share/dict/american-english`(Debian `wamerican`, SCOWL; 허용적 라이선스)에 소문자로 있는 단어만 남겼다
+    (고유명사·약어 제거). 사전 자체는 거르는 데만 썼고 배포하지 않는다.
+  - 굴절형(-s, -ed, -ing, 불규칙형)의 빈도를 기본형에 합쳤다. 불규칙형 표는 직접 작성했다.
+- 한계: 위키백과 기준이라 album·species·county 같은 백과사전식 단어가 높고 회화 단어가 낮다. 뉴스 읽기용 v0.1 기준으로 충분하다고 보고 썼다.
+
+MIT License 고지(원본 저장소):
+
+```
+MIT License
+
+Copyright (c) 2015 Ilya Semenov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## OpenAI Codex CLI (rust-v0.170.0)
+
+- `libcodex.so`, `libcodex-modehost.so`(빌드 시 생성): 공식 릴리스 바이너리, **Apache-2.0**. 저장소에 커밋하지 않고 `scripts/fetch-codex.sh`로 받는다.
+- `codex/` 패키지의 실행·프록시·로그인 코드는 같은 저자의 etl-android(영민이)에서 옮겼다.
