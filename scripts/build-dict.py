@@ -68,5 +68,49 @@ def main(ko_path, en_path, out_path):
     print(f"headwords {len(entries)} (ko-wiktionary {len(ko_words)})")
 
 
+
+
+
+def build_ipa_forms(ipa_path, forms_path, out_dir):
+    """발음기호(dict/ipa.tsv.gz: 단어\tIPA)와 굴절형(dict/forms.tsv.gz: 형태\t원형\t태그)을 만든다.
+
+    입력은 영어 위키낱말사전 스트림에서 추린 TSV(단어\t품사\tIPA / 형태\t원형\t태그). 소문자 한 단어만 남긴다.
+    """
+    one = re.compile(r"^[a-z][a-z'\-]{0,29}$")
+    ipa = {}
+    with open(ipa_path, encoding="utf-8") as f:
+        for line in f:
+            p = line.rstrip("\n").split("\t")
+            if len(p) < 3 or not one.match(p[0]) or p[0] in ipa:
+                continue
+            v = p[2].split(",")[0].strip()
+            if v.startswith("/") and v.endswith("/") and len(v) <= 40:
+                ipa[p[0]] = v
+    with gzip.open(f"{out_dir}/ipa.tsv.gz", "wt", encoding="utf-8", compresslevel=9) as out:
+        for w in sorted(ipa):
+            out.write(f"{w}\t{ipa[w]}\n")
+    seen = set()
+    n = 0
+    with open(forms_path, encoding="utf-8") as f, gzip.open(f"{out_dir}/forms.tsv.gz", "wt", encoding="utf-8", compresslevel=9) as out:
+        for line in f:
+            p = line.rstrip("\n").split("\t")
+            if len(p) < 3 or not one.match(p[0]) or not one.match(p[1].lower()) or p[0] == p[1].lower():
+                continue
+            if p[1].lower() not in ipa:  # 발음이 있는 실제 단어의 변형만(옛말·희귀어 제외, 앱 메모리 절약)
+                continue
+            key = (p[0], p[1].lower(), p[2])
+            if key in seen:
+                continue
+            seen.add(key)
+            out.write(f"{p[0]}\t{p[1].lower()}\t{p[2]}\n")
+            n += 1
+    print(f"ipa {len(ipa)} forms {n}")
+
+
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    # build-dict.py <ko.jsonl.gz> <en_ko.jsonl> <out.tsv.gz>          → 영한 뜻
+    # build-dict.py --ipa-forms <ipa.tsv> <forms.tsv> <out_dir>       → 발음기호·굴절형
+    if sys.argv[1] == "--ipa-forms":
+        build_ipa_forms(*sys.argv[2:5])
+    else:
+        main(*sys.argv[1:4])

@@ -55,7 +55,7 @@ data class ReaderUi(
     val sentences: Map<Int, List<SentenceRef>>,
 )
 
-enum class SaveStatus { Created, Existing, Reencountered }
+enum class SaveStatus { Created, Existing, Reencountered, Skipped }
 
 /** 아래 팝업 상태. */
 sealed interface Popup {
@@ -247,7 +247,7 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
             key = key, paragraphIndex = paragraphIndex, span = span, surface = surface,
             isPhrase = isPhrase || ann?.info?.isPhrase == true, sentence = sentence.span,
             info = ann?.info, preAnalyzed = ann != null,
-            dict = if (ann == null) io.github.manig235.gloss.dict.Dictionary.lookup(surface) else null,
+            dict = io.github.manig235.gloss.dict.Dictionary.lookup(surface),
         )
         requestExplanation(sentence)
         if (ann != null) {
@@ -373,6 +373,11 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
             sentence = sentText, answerStart = aStart, answerEnd = aEnd,
             articleId = articleId, articleTitle = ui.article.title, articleUrl = ui.article.url,
         )
+        // 기능어(the, of …)는 뜻만 보여 주고 단어장에 넣지 않는다.
+        if (!info.isPhrase && (io.github.manig235.gloss.dict.Stopwords.contains(info.lemma) || io.github.manig235.gloss.dict.Stopwords.contains(text.substring(span.start, span.end)))) {
+            updateWord(key) { it.copy(save = SaveStatus.Skipped) }
+            return
+        }
         val status = withContext(Dispatchers.IO) {
             val existing = vocab.byLemma(info.lemma)
             val (id, created) = vocab.addFromTap(card)

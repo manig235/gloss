@@ -63,10 +63,11 @@ SOFTWARE.
 
 앱에 넣지 않는다. 실행 시 각 매체 사이트에서 직접 받아 폰에 캐시한다(`sources/FaviconLoader`).
 
-## 영한사전 — `app/src/main/assets/dict/en_ko.tsv.gz`
+## 영한사전·발음기호·굴절형 — `app/src/main/assets/dict/` (`en_ko.tsv.gz`, `ipa.tsv.gz`, `forms.tsv.gz`)
 
 - 원본: 위키낱말사전(Wiktionary) — 한국어 위키낱말사전의 영어 표제어 뜻풀이, 영어 위키낱말사전의 한국어 번역.
   [kaikki.org](https://kaikki.org)의 wiktextract 추출본(Tatu Ylonen, "Wiktextract: Wiktionary as Machine-Readable Structured Data", LREC 2022)을 썼다.
 - 라이선스: **CC BY-SA 4.0**(위키낱말사전 본문). 이 사전 파일은 앱 코드(Apache-2.0)와 별개로 CC BY-SA 4.0을 따른다.
   출처: https://ko.wiktionary.org , https://en.wiktionary.org — 각 항목의 기여자 목록은 해당 위키 문서 기록에 있다.
 - 가공: `scripts/build-dict.py`(표제어마다 뜻 최대 4줄, 한국어 뜻풀이 우선, 없으면 영어판의 한국어 번역).
+  발음기호(미국식 우선)와 굴절형→원형(복수형·과거형·과거분사 등)은 영어 위키낱말사전에서 추렸다(`--ipa-forms`).

@@ -103,7 +103,7 @@ private fun SheetContent(p: Popup, vm: ReaderViewModel) {
     ) {
         when (p) {
             is WordPopup -> {
-                WordSection(p, onKnown = vm::markKnown, onRetry = vm::retryPopup)
+                WordSection(p, paragraph, onKnown = vm::markKnown, onRetry = vm::retryPopup)
                 Spacer(Modifier.height(24.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(DesignSystemTheme.colors.lineNeutralSecondary))
                 Spacer(Modifier.height(20.dp))
@@ -125,32 +125,48 @@ private fun SheetContent(p: Popup, vm: ReaderViewModel) {
 }
 
 @Composable
-private fun WordSection(p: WordPopup, onKnown: () -> Unit, onRetry: () -> Unit) {
+private fun WordSection(p: WordPopup, paragraph: String, onKnown: () -> Unit, onRetry: () -> Unit) {
     val colors = DesignSystemTheme.colors
     val typo = DesignSystemTheme.typography
     val info = p.info
+    val dictionary = io.github.manig235.gloss.dict.Dictionary
 
-    // 표제어 줄: 기사 형태 그대로 + 저장 상태
+    // 표제어는 원형. 발음기호·형태는 폰 안 사전에서 바로(AI를 기다리지 않는다).
+    // 숙어인데 AI 기본형이 단어 하나뿐이면(hastily convened → convene) 숙어 전체의 원형을 쓴다.
+    val surfaceWords = p.surface.trim().split(Regex("\\s+")).size
+    val lemma = when {
+        info == null -> dictionary.lemmaOf(p.surface)
+        surfaceWords > 1 && info.lemma.trim().split(Regex("\\s+")).size < surfaceWords -> dictionary.lemmaOf(p.surface)
+        else -> info.lemma
+    }
+    val ipa = info?.ipa?.takeIf { it.isNotBlank() } ?: if (!lemma.contains(' ')) dictionary.ipa(lemma) else null
+    val pos = info?.pos?.takeIf { it.isNotBlank() } ?: p.dict?.senses?.firstOrNull()?.pos
+    val formLabel = remember(p.surface, lemma) {
+        val before = paragraph.substring((p.span.start - 40).coerceAtLeast(0), p.span.start.coerceAtMost(paragraph.length))
+        dictionary.formLabel(p.surface, lemma, before)
+    }
+    val showForm = !p.surface.equals(lemma, ignoreCase = true)
+
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(p.surface, style = ReaderStyle.serif(28f, 34f, FontWeight.Bold), color = colors.foregroundNeutralPrimary, modifier = Modifier.weight(1f, fill = false))
-                SpeakButton(text = p.surface, id = "word")
+                Text(lemma, style = ReaderStyle.serif(28f, 34f, FontWeight.Bold), color = colors.foregroundNeutralPrimary, modifier = Modifier.weight(1f, fill = false))
+                SpeakButton(text = lemma, id = "word")
             }
-            if (info != null) {
-                val sub = buildList {
-                    if (!info.lemma.equals(p.surface, ignoreCase = true)) add(info.lemma)
-                    info.ipa?.takeIf { it.isNotBlank() }?.let { add(it) }
+            if (pos != null || ipa != null) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pos?.let { WantedContentBadge(text = it, size = ContentBadgeSize.XSmall, type = ContentBadgeType.Outlined) }
+                    ipa?.let { Text(it, style = typo.label1Regular, color = colors.foregroundNeutralTertiary) }
                 }
-                if (sub.isNotEmpty() || info.pos != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        info.pos?.takeIf { it.isNotBlank() }?.let {
-                            WantedContentBadge(text = it, size = ContentBadgeSize.XSmall, type = ContentBadgeType.Outlined)
-                        }
-                        if (sub.isNotEmpty()) Text(sub.joinToString("  "), style = typo.label1Regular, color = colors.foregroundNeutralTertiary)
-                    }
-                }
+            }
+            if (showForm) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "기사에서: ${p.surface}" + (formLabel?.let { " · $it" } ?: ""),
+                    style = typo.caption1Regular,
+                    color = colors.foregroundNeutralTertiary,
+                )
             }
         }
         p.save?.let { SaveBadge(it, Modifier.padding(top = 6.dp, start = 8.dp)) }
@@ -158,7 +174,7 @@ private fun WordSection(p: WordPopup, onKnown: () -> Unit, onRetry: () -> Unit) 
 
     Spacer(Modifier.height(16.dp))
     when {
-        info != null -> WordDetails(info, p.detailsLoading)
+        info != null -> WordDetails(info, p.detailsLoading, p.dict)
         p.dict != null -> {
             // 사전 뜻은 바로. 이 문장에서의 뜻은 AI가 이어서(실패하면 사전 뜻만 남는다).
             DictMeaning(p.dict)
@@ -191,6 +207,7 @@ private fun WordSection(p: WordPopup, onKnown: () -> Unit, onRetry: () -> Unit) 
                     SaveStatus.Created -> "단어장에 저장했어요. 복습 때 이 문장으로 나와요."
                     SaveStatus.Existing -> "이미 단어장에 있는 단어예요."
                     SaveStatus.Reencountered -> "다시 만난 단어예요. 복습을 앞당겼어요."
+                    SaveStatus.Skipped -> "아주 흔한 단어라 단어장에는 넣지 않았어요."
                     null -> "단어장에 저장하는 중…"
                 },
                 style = typo.caption1Regular,
@@ -203,7 +220,7 @@ private fun WordSection(p: WordPopup, onKnown: () -> Unit, onRetry: () -> Unit) 
                 variant = ButtonVariant.OUTLINED,
                 size = ButtonSize.SMALL,
                 leadingDrawable = R.drawable.icon_normal_check,
-                enabled = p.save != null,
+                enabled = p.save != null && p.save != SaveStatus.Skipped,
                 onClick = onKnown,
             )
         }
@@ -232,10 +249,25 @@ private fun DictMeaning(entry: io.github.manig235.gloss.dict.DictEntry) {
 }
 
 @Composable
-private fun WordDetails(info: WordInfo, detailsLoading: Boolean = false) {
+private fun WordDetails(info: WordInfo, detailsLoading: Boolean = false, dict: io.github.manig235.gloss.dict.DictEntry? = null) {
     val colors = DesignSystemTheme.colors
     val typo = DesignSystemTheme.typography
+    // 위: AI가 고른 이 문장에서의 뜻. 아래: 먼저 보였던 사전 뜻을 그대로 남긴다(덮어쓰지 않음).
+    Text("이 문장에서", style = typo.caption1Medium, color = colors.foregroundBrandPrimary)
+    Spacer(Modifier.height(2.dp))
     Text(info.meaningKo, style = typo.title3Bold, color = colors.foregroundNeutralPrimary)
+    val senses = dict?.senses?.filter { it.ko.trim() != info.meaningKo.trim() }.orEmpty()
+    if (senses.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        Text("사전", style = typo.caption1Medium, color = colors.foregroundNeutralTertiary)
+        Spacer(Modifier.height(4.dp))
+        senses.take(3).forEach { s ->
+            Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(vertical = 1.dp)) {
+                s.pos?.let { Text(it, style = typo.caption1Regular, color = colors.foregroundNeutralTertiary, modifier = Modifier.padding(top = 2.dp, end = 6.dp)) }
+                Text(s.ko, style = typo.body2Regular, color = colors.foregroundNeutralSecondary)
+            }
+        }
+    }
 
     // 뜻은 먼저, 유의어·반의어·예문은 이어서(불러오는 동안 자리만).
     if (detailsLoading && !info.hasDetails) {
@@ -303,6 +335,7 @@ private fun SaveBadge(s: SaveStatus, modifier: Modifier = Modifier) {
             SaveStatus.Created -> "저장됨"
             SaveStatus.Existing -> "단어장"
             SaveStatus.Reencountered -> "다시 만남"
+            SaveStatus.Skipped -> "기본 단어"
         },
         modifier = modifier,
         size = ContentBadgeSize.Small,

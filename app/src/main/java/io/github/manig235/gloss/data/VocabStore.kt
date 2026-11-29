@@ -63,6 +63,14 @@ class VocabStore(private val db: GlossDb) {
         if (n > 0) db.bumpCards()
     }
 
+    /** 단어장 정리: 조건에 맞는 lemma의 카드를 지운다(기능어 정리 등). 지운 수. */
+    fun deleteWhereLemma(predicate: (String) -> Boolean): Int {
+        val doomed = lemmas().filter(predicate)
+        doomed.forEach { db.writableDatabase.delete("cards", "lemma=?", arrayOf(it)) }
+        if (doomed.isNotEmpty()) db.bumpCards()
+        return doomed.size
+    }
+
     /** 단어 팝업의 "아는 단어": 카드를 지운다. */
     fun delete(id: Long) {
         db.writableDatabase.delete("cards", "id=?", arrayOf(id.toString()))

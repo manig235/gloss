@@ -38,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -253,6 +254,9 @@ private fun VocabRow(card: Card, now: Long, onClick: () -> Unit) {
             }
             Spacer(Modifier.height(2.dp))
             Text(card.info.meaningKo, style = t.body2Regular, color = c.foregroundNeutralSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val dictReady by io.github.manig235.gloss.dict.Dictionary.ready.collectAsStateWithLifecycle()
+            val formLine = remember(card.id, card.answer, dictReady) { card.formLine() }
+            formLine?.let { Text(it, style = t.caption2Regular, color = c.foregroundNeutralTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         Spacer(Modifier.width(12.dp))
         DueBadge(card, now)

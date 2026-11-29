@@ -8,6 +8,11 @@ import android.app.Application
  */
 object AppInit {
     fun run(app: Application) {
+        Thread({
+            io.github.manig235.gloss.dict.Dictionary.warmUp(app) // 폰 안 사전 미리 읽기(dict/)
+            // 예전 버전에서 저장된 기능어(the, of …) 카드는 단어장에서 뺀다(숙어는 그대로).
+            runCatching { Graph.vocab.deleteWhereLemma { !it.contains(' ') && io.github.manig235.gloss.dict.Stopwords.contains(it) } }
+        }, "dict-warmup").start()
         io.github.manig235.gloss.ai.AiInit.run(app) // Codex 런타임·분석기·로그인 상태
         io.github.manig235.gloss.update.UpdateScheduler.apply(app) // 하루 한 번 새 버전 확인(update/)
         io.github.manig235.gloss.review.DailyReminder.schedule(app) // 하루 한 번 알림 예약(review/)

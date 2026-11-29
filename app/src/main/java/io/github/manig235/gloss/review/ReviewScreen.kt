@@ -26,6 +26,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +64,7 @@ import com.wanted.android.wanted.design.theme.DesignSystemTheme
 import com.wanted.android.wanted.design.util.ButtonSize
 import com.wanted.android.wanted.design.util.ButtonType
 import com.wanted.android.wanted.design.util.ButtonVariant
+import io.github.manig235.gloss.vocab.formLabel
 import io.github.manig235.gloss.data.Card
 import io.github.manig235.gloss.review.AnswerCheck.Outcome
 import io.github.manig235.gloss.review.ReviewSession.Phase
@@ -241,6 +244,13 @@ private fun Prompt(card: Card) {
     }
     Spacer(Modifier.height(6.dp))
     Text(card.info.meaningKo, style = t.title3Bold, color = c.foregroundNeutralPrimary)
+    // 말해보카처럼: 문장에 맞는 형태로 써야 하면 알려 준다(원형은 답을 낸 뒤 보여 준다).
+    val dictReady by io.github.manig235.gloss.dict.Dictionary.ready.collectAsStateWithLifecycle()
+    val label = remember(card.id, dictReady) { card.formLabel() }
+    if (label != null) {
+        Spacer(Modifier.height(6.dp))
+        Text("${label}로 써야 해요", style = t.label1Medium, color = c.foregroundBrandPrimary)
+    }
 }
 
 @Composable
@@ -258,7 +268,11 @@ private fun FeedbackBody(a: ReviewSession.Attempt) {
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
     val card = a.card
+    val label = remember(card.id) { card.formLabel() }
+    // 원형으로 답함(문장 형태가 아님): 오답이지만 원형은 맞았다고 알려 준다.
+    val lemmaOnly = a.typed.trim().equals(card.info.lemma, ignoreCase = true) && !card.answer.equals(card.info.lemma, ignoreCase = true)
     val (tint, surface, icon, title) = when {
+        a.verdict.outcome == Outcome.WRONG && lemmaOnly -> Quad(c.foregroundCautionaryPrimary, c.surfaceCautionaryPrimary, MR.drawable.icon_normal_triangle_exclamation_fill, "원형은 맞았어요!")
         a.verdict.outcome == Outcome.WRONG -> Quad(c.foregroundNegativePrimary, c.surfaceNegativePrimary, MR.drawable.icon_normal_circle_close_fill, if (a.typed.isBlank()) "정답을 확인해요" else "아쉬워요")
         a.verdict.outcome == Outcome.TYPO -> Quad(c.foregroundCautionaryPrimary, c.surfaceCautionaryPrimary, MR.drawable.icon_normal_triangle_exclamation_fill, "오타가 있지만 정답!")
         a.hintUsed -> Quad(c.foregroundPositivePrimary, c.surfacePositivePrimary, MR.drawable.icon_normal_circle_check_fill, "힌트 보고 정답!")
@@ -272,7 +286,9 @@ private fun FeedbackBody(a: ReviewSession.Attempt) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = t.headline2Bold, color = tint)
-            if (a.verdict.outcome != Outcome.CORRECT && a.typed.isNotBlank()) {
+            if (lemmaOnly) {
+                Text("여기선 ${label ?: "문장에 맞는 형태"} '${card.answer}'로 써야 해요", style = t.label1Regular, color = c.foregroundNeutralSecondary)
+            } else if (a.verdict.outcome != Outcome.CORRECT && a.typed.isNotBlank()) {
                 Text(
                     "내 답: ${a.typed.trim()}",
                     style = t.label1Regular,
@@ -289,7 +305,7 @@ private fun FeedbackBody(a: ReviewSession.Attempt) {
         Text(card.answer, style = t.title2Bold, color = c.foregroundNeutralPrimary)
         if (!card.answer.equals(card.info.lemma, ignoreCase = true)) {
             Spacer(Modifier.width(8.dp))
-            Text("← ${card.info.lemma}", style = t.body2Medium, color = c.foregroundNeutralTertiary, modifier = Modifier.padding(bottom = 4.dp))
+            Text("원형 ${card.info.lemma}" + (label?.let { " · $it" } ?: ""), style = t.body2Medium, color = c.foregroundNeutralTertiary, modifier = Modifier.padding(bottom = 4.dp))
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
