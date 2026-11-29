@@ -156,6 +156,12 @@ fun ArticleLoadScreen(url: String?, onLoaded: (Long) -> Unit, onBack: () -> Unit
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 // WebView는 항상 붙여 둔다(가려진 채로 불러와 본문을 뽑는다).
                 AndroidView(factory = { ctl.webView }, modifier = Modifier.fillMaxSize())
+                // 로그인 팝업 창은 기사 화면 위에 꽉 차게.
+                ctl.popup?.let { pw ->
+                    androidx.compose.runtime.key(pw) {
+                        AndroidView(factory = { pw }, modifier = Modifier.fillMaxSize())
+                    }
+                }
                 when (phase) {
                     is Phase.Choose -> Cover { ChooseContent(ctl) }
                     is Phase.Fetching -> Cover { LoadingContent(ctl.sourceFor(phase.url), "기사를 가져오는 중…") }
@@ -231,6 +237,46 @@ private class LoadController(
 
     val webView: WebView = createWebView(context)
 
+    /** 로그인 팝업 창(window.open). 있으면 기사 화면 위에 덮어 보여 준다. */
+    var popup by mutableStateOf<WebView?>(null)
+        private set
+
+    fun closePopup() {
+        val p = popup ?: return
+        popup = null
+        (p.parent as? ViewGroup)?.removeView(p)
+        p.stopLoading()
+        p.destroy()
+    }
+
+    private fun createPopupWebView(context: Context): WebView {
+        val w = WebView(context)
+        w.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = true
+            userAgentString = modernUserAgent(userAgentString)
+        }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val scheme = request.url?.scheme?.lowercase()
+                return !(scheme == "http" || scheme == "https" || scheme == "about" || scheme == "blob" || scheme == "data")
+            }
+        }
+        w.webChromeClient = object : WebChromeClient() {
+            // 로그인이 끝나면 팝업이 window.close()를 부른다 → 닫고 기사 화면으로.
+            override fun onCloseWindow(window: WebView) {
+                if (window === popup) closePopup()
+            }
+        }
+        return w
+    }
+
     // ---- 동작 ----
 
     /** 기사 주소를 연다: 이미 저장돼 있으면 바로 넘기고, 아니면 뒤에서 열어 본문을 뽑는다. */
@@ -294,6 +340,10 @@ private class LoadController(
 
     /** 뒤로: 사이트 안 뒤로 → 고르기 화면 → (false면) 화면 닫기. */
     fun back(): Boolean {
+        popup?.let { pw ->
+            if (pw.canGoBack()) pw.goBack() else closePopup()
+            return true
+        }
         val p = phase
         if (p is Phase.Browse && webView.canGoBack()) {
             webView.goBack(); return true
@@ -309,6 +359,7 @@ private class LoadController(
 
     fun dispose() {
         destroyed = true
+        closePopup()
         autoJob?.cancel(); timeoutJob?.cancel()
         CookieManager.getInstance().flush()
         (webView.parent as? ViewGroup)?.removeView(webView)
@@ -430,7 +481,9 @@ private class LoadController(
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             mediaPlaybackRequiresUserGesture = true
-            setSupportMultipleWindows(false)          // 로그인 팝업(window.open)도 같은 화면에서
+            // 로그인(Google 등 SSO)은 팝업 창을 열고, 끝나면 그 창이 스스로 닫히며 원래 페이지에 알린다.
+            // 같은 화면에서 열면 알릴 곳이 없어 멈춘다 → 팝업을 위에 띄우는 별도 WebView로 받는다(onCreateWindow).
+            setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
             setGeolocationEnabled(false)
             builtInZoomControls = true
@@ -446,6 +499,15 @@ private class LoadController(
         w.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 progress = newProgress
+            }
+
+            override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
+                closePopup()
+                val child = createPopupWebView(view.context)
+                popup = child
+                (resultMsg.obj as WebView.WebViewTransport).webView = child
+                resultMsg.sendToTarget()
+                return true
             }
         }
         w.setDownloadListener { _, _, _, _, _ -> message = "이 화면에서는 파일을 받을 수 없어요" }
