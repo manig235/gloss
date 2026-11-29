@@ -212,7 +212,7 @@ private fun StepFrame(
 private fun WelcomeStep(onStart: () -> Unit) {
     val c = DesignSystemTheme.colors
     StepFrame(
-        title = "영어 기사를 읽으며\n단어를 쌓아요",
+        title = "영어 기사를 읽으며 단어를 쌓아요",
         subtitle = "매일 아침 한 편, 모르는 단어는 눌러서 바로 확인하고 그 문장 그대로 복습해요.",
         header = {
             Text(
@@ -230,12 +230,6 @@ private fun WelcomeStep(onStart: () -> Unit) {
             FeatureRow(GlossIcons.document, "오늘의 기사", "고른 매체·주제에서 매일 한 편을 골라 드려요")
             FeatureRow(GlossIcons.sparkle, "눌러서 뜻 보기", "문맥에 맞는 뜻이 뜨고 단어장에 자동으로 쌓여요")
             FeatureRow(GlossIcons.history, "그 문장으로 복습", "잊을 때쯤, 처음 만난 기사 문장으로 다시 물어봐요")
-        }
-        Spacer(Modifier.height(28.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            GlossIcon(GlossIcons.lock, c.foregroundNeutralTertiary, size = 16.dp)
-            Spacer(Modifier.width(6.dp))
-            Caption("서버 없이 이 폰 안에서만 동작해요 · 오픈소스", color = c.foregroundNeutralTertiary)
         }
     }
 }
@@ -329,7 +323,7 @@ private fun SourcesStep(selected: Set<String>, onToggle: (String) -> Unit, onNex
 private fun TopicsStep(selected: Set<String>, onToggle: (String) -> Unit, onNext: () -> Unit) {
     val ok = OnboardingLogic.canProceed(Step.TOPICS, emptySet(), selected)
     StepFrame(
-        title = "관심 있는 주제를\n골라 주세요",
+        title = "관심 있는 주제를 골라 주세요",
         subtitle = "고른 매체의 이 주제 기사 중에서 매일 골라 드려요. 매체마다 다르게 하고 싶으면 설정에서 바꿀 수 있어요.",
         bottom = {
             PrimaryButton("다음", enabled = ok, onClick = onNext)
@@ -351,7 +345,7 @@ private fun NotifyStep(minute: Int, onMinute: (Int) -> Unit, onNext: (enabled: B
     val permission = rememberNotifyPermission { if (asking) { asking = false; onNext(true) } }
     StepFrame(
         title = "언제 알려 드릴까요?",
-        subtitle = "매일 이 시간에 오늘의 기사와 복습할 단어 수를 알려 드려요.",
+        subtitle = "매일 이 시간에 오늘의 기사와 복습을 알려 드려요.",
         bottom = {
             PrimaryButton("다음", onClick = {
                 if (permission.granted) onNext(true) else { asking = true; permission.request() }
@@ -376,7 +370,7 @@ private fun LoginStep(auth: CodexAuth.State, onFinish: () -> Unit) {
     val context = LocalContext.current
     val c = DesignSystemTheme.colors
     StepFrame(
-        title = "ChatGPT 계정을\n연결해요",
+        title = "ChatGPT 계정을 연결해요",
         subtitle = "단어 뜻과 문장 해설은 AI가 만들어요. AI는 이 폰에서 내 ChatGPT 계정으로 실행돼요.",
         bottom = {
             when (auth) {

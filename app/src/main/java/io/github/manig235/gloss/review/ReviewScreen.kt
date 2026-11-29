@@ -372,10 +372,10 @@ private fun EmptyState(e: Phase.Empty, onBack: () -> Unit) {
         val now = System.currentTimeMillis()
         Text(
             when {
-                !e.hasCards -> "기사를 읽다가 모르는 단어를 누르면\n여기에서 그 문장으로 복습해요."
+                !e.hasCards -> "기사를 읽다가 모르는 단어를 누르면 여기에서 그 문장으로 복습해요."
                 e.nextDue != null -> {
                     val day = when (DueFormat.calendarDaysBetween(now, e.nextDue)) { 0 -> "오늘"; 1 -> "내일"; else -> "그날" }
-                    "다음 복습은 ${DueFormat.absolute(e.nextDue, now)}이에요.\n$day 복습할 단어는 ${e.nextDueCount}개예요."
+                    "다음 복습은 ${DueFormat.absolute(e.nextDue, now)}이에요. $day 복습할 단어는 ${e.nextDueCount}개예요."
                 }
                 else -> "잊을 때쯤 다시 불러올게요."
             },

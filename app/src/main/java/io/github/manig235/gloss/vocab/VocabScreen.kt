@@ -223,7 +223,7 @@ private fun VocabList(
         }
         when {
             cards == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { WantedCircularProgressIndicator() }
-            cards.isEmpty() -> EmptyList("아직 모은 단어가 없어요", "기사를 읽다가 모르는 단어를 누르면\n자동으로 여기에 저장돼요.")
+            cards.isEmpty() -> EmptyList("아직 모은 단어가 없어요", "기사를 읽다가 모르는 단어를 누르면 자동으로 여기에 저장돼요.")
             shown.isEmpty() -> EmptyList("'$query' 검색 결과가 없어요", "철자를 확인하거나 한국어 뜻으로 찾아보세요.")
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(shown, key = { it.id }) { card -> VocabRow(card, now, onClick = { onOpen(card) }) }

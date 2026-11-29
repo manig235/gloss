@@ -49,6 +49,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.wanted.android.wanted.design.actions.button.WantedButton
+import com.wanted.android.wanted.design.util.ButtonType
+import com.wanted.android.wanted.design.util.ButtonVariant
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.wanted.android.wanted.design.actions.chip.WantedChip
@@ -60,7 +63,6 @@ import com.wanted.android.wanted.design.contents.contentbadge.WantedContentBadge
 import com.wanted.android.wanted.design.input.input.control.CheckBoxState
 import com.wanted.android.wanted.design.input.input.control.CheckBoxStyle
 import com.wanted.android.wanted.design.input.input.control.WantedCheckBox
-import com.wanted.android.wanted.design.input.picker.timepicker.WantedTimePickerWheel
 import com.wanted.android.wanted.design.theme.DesignSystemTheme
 import io.github.manig235.gloss.home.GlossIcon
 import io.github.manig235.gloss.home.GlossIcons
@@ -120,11 +122,11 @@ private fun SourceTile(s: Source, isSelected: Boolean, modifier: Modifier, onCli
             SourceBadge(s.id, 52.dp)
             Spacer(Modifier.height(10.dp))
             Text(
-                s.name.removePrefix("The "),
+                tileName(s),
                 style = t.label1Bold,
                 color = c.foregroundNeutralPrimary,
                 textAlign = TextAlign.Center,
-                maxLines = 2,
+                maxLines = 1,
             )
             if (s.paid) {
                 Spacer(Modifier.height(6.dp))
@@ -254,18 +256,13 @@ internal fun NotifyTimePicker(minuteOfDay: Int, onChange: (Int) -> Unit, enabled
     }
     if (open) {
         val (isAm, h, m) = OnboardingLogic.toTwelveHour(minuteOfDay)
-        WantedTimePickerWheel(
-            isAm = isAm,
-            hour = h,
-            minute = m,
-            confirm = "확인",
-            cancel = "취소",
-            title = "알림 시각",
+        TimeWheelDialog(
+            isAm = isAm, hour12 = h, minute = m,
             onSelected = { am, hour, minute ->
                 onChange(OnboardingLogic.fromTwelveHour(am, hour, minute))
                 open = false
             },
-            onDismissRequest = { open = false },
+            onDismiss = { open = false },
         )
     }
 }
@@ -322,4 +319,66 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+
+/**
+ * 알림 시각 고르기. Montage의 시간 휠은 분을 "0", "1"로 보여 주고 오전/오후를 영어로만 써서,
+ * 같은 Montage 문자열 휠(WantedStringPicker)로 "오전/오후 · 시 · 00분" 휠을 직접 짠다.
+ */
+@androidx.compose.runtime.Composable
+private fun TimeWheelDialog(isAm: Boolean, hour12: Int, minute: Int, onSelected: (Boolean, Int, Int) -> Unit, onDismiss: () -> Unit) {
+    val c = com.wanted.android.wanted.design.theme.DesignSystemTheme.colors
+    val t = com.wanted.android.wanted.design.theme.DesignSystemTheme.typography
+    val ampm = listOf("오전", "오후")
+    val hours = (1..12).map { it.toString() }
+    val minutes = (0..59).map { it.toString().padStart(2, '0') }
+    var am by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(isAm) }
+    var h by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(hour12.coerceIn(1, 12)) }
+    var m by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(minute.coerceIn(0, 59)) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        androidx.compose.foundation.layout.Column(
+            androidx.compose.ui.Modifier
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                .background(c.backgroundNeutralPrimary)
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+        ) {
+            Text("알림 시각", style = t.headline1Bold, color = c.foregroundNeutralPrimary)
+            androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(16.dp))
+            androidx.compose.foundation.layout.Row(
+                androidx.compose.ui.Modifier.fillMaxWidth(),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                com.wanted.android.wanted.design.input.picker.numberpicker.WantedStringPicker(
+                    itemList = ampm, modifier = androidx.compose.ui.Modifier.weight(1f), selectedIndex = if (am) 0 else 1,
+                    onSelect = { i, _ -> am = i == 0 },
+                )
+                com.wanted.android.wanted.design.input.picker.numberpicker.WantedStringPicker(
+                    itemList = hours, modifier = androidx.compose.ui.Modifier.weight(1f), selectedIndex = h - 1,
+                    onSelect = { i, _ -> h = i + 1 },
+                )
+                Text(":", style = t.title3Bold, color = c.foregroundNeutralPrimary)
+                com.wanted.android.wanted.design.input.picker.numberpicker.WantedStringPicker(
+                    itemList = minutes, modifier = androidx.compose.ui.Modifier.weight(1f), selectedIndex = m,
+                    onSelect = { i, _ -> m = i },
+                )
+            }
+            androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(20.dp))
+            androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                WantedButton(text = "취소", modifier = androidx.compose.ui.Modifier.weight(1f), type = ButtonType.ASSISTIVE, variant = ButtonVariant.OUTLINED, onClick = onDismiss)
+                WantedButton(text = "확인", modifier = androidx.compose.ui.Modifier.weight(1f), type = ButtonType.PRIMARY, variant = ButtonVariant.SOLID, onClick = { onSelected(am, h, m) })
+            }
+        }
+    }
+}
+
+
+/** 격자 칸에서 한 줄로 보이게 긴 매체 이름은 흔히 쓰는 약칭으로. */
+internal fun tileName(s: io.github.manig235.gloss.sources.Source): String = when (s.id) {
+    "nyt" -> "NYT"
+    "wsj" -> "WSJ"
+    "wapo" -> "WaPo"
+    "ft" -> "FT"
+    else -> s.name.removePrefix("The ").removeSuffix(" News").let { if (s.id == "bbc") "BBC" else it }
 }
