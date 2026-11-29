@@ -29,6 +29,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wanted.android.designsystem.R as MR
 import com.wanted.android.wanted.design.actions.button.WantedButton
+import com.wanted.android.wanted.design.actions.button.textbutton.WantedTextButton
+import com.wanted.android.wanted.design.actions.button.textbutton.WantedTextButtonColor
+import com.wanted.android.wanted.design.actions.button.textbutton.WantedTextButtonSize
 import com.wanted.android.wanted.design.input.input.control.CheckBoxState
 import com.wanted.android.wanted.design.input.input.control.CheckBoxStyle
 import com.wanted.android.wanted.design.input.input.control.WantedCheckBox
@@ -68,6 +71,17 @@ internal object GlossIcons {
     @DrawableRes val mobile = MR.drawable.icon_normal_mobile
     @DrawableRes val bulb = MR.drawable.icon_normal_bulb
     @DrawableRes val plus = MR.drawable.icon_normal_plus
+
+    /** 주제별 아이콘(칩 앞에 붙는다). */
+    @DrawableRes fun topic(id: String): Int = when (id) {
+        "world" -> MR.drawable.icon_normal_globe
+        "business" -> MR.drawable.icon_normal_coins
+        "technology" -> MR.drawable.icon_normal_desktop
+        "science" -> MR.drawable.icon_normal_telescope
+        "opinion" -> MR.drawable.icon_normal_quote
+        "culture" -> MR.drawable.icon_normal_palette
+        else -> MR.drawable.icon_normal_hash_tag
+    }
 }
 
 @Composable
@@ -244,6 +258,18 @@ internal fun SmallButton(text: String, primary: Boolean = false, enabled: Boolea
         size = ButtonSize.SMALL,
         variant = if (primary) ButtonVariant.SOLID else ButtonVariant.OUTLINED,
         enabled = enabled,
+        onClick = onClick,
+    )
+}
+
+/** 주 버튼 아래의 조용한 글자 버튼("나중에 할게요" 등). */
+@Composable
+internal fun QuietButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    WantedTextButton(
+        text = text,
+        modifier = modifier.fillMaxWidth().padding(top = 4.dp),
+        color = WantedTextButtonColor.ASSISTIVE,
+        size = WantedTextButtonSize.MEDIUM,
         onClick = onClick,
     )
 }

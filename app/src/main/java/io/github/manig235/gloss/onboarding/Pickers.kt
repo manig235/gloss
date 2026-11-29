@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -70,16 +73,17 @@ import io.github.manig235.gloss.sources.Topic
  * 첫 실행과 설정이 같이 쓰는 선택 조각: 매체 격자, 주제 칩, 알림 시각, 알림 권한.
  */
 
-/** 매체 격자(2열). 누르면 선택/해제. 유료 매체는 "구독 필요", 고른 매체에 안내(note)가 있으면 격자 아래에 보인다. */
+/** 매체 격자(3열). 누르면 선택/해제. 유료 매체는 "구독 필요", 고른 매체에 안내(note)가 있으면 격자 아래에 보인다. */
 @Composable
 internal fun SourceGrid(selected: Set<String>, onToggle: (String) -> Unit, sources: List<Source> = SourceCatalog.sources) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (row in sources.chunked(2)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (row in sources.chunked(COLUMNS)) {
+            // 한 줄의 타일 높이를 가장 큰 것에 맞춘다(구독 필요 표시 유무와 상관없이 고르게).
+            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (s in row) {
-                    SourceTile(s, s.id in selected, Modifier.weight(1f)) { onToggle(s.id) }
+                    SourceTile(s, s.id in selected, Modifier.weight(1f).fillMaxHeight()) { onToggle(s.id) }
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         for (s in sources) {
@@ -100,50 +104,51 @@ private fun SourceTile(s: Source, isSelected: Boolean, modifier: Modifier, onCli
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
     val shape = RoundedCornerShape(16.dp)
-    Column(
+    Box(
         modifier
             .clip(shape)
             .background(if (isSelected) c.surfaceBrandSubtle else c.surfaceNeutralSecondary)
             .then(if (isSelected) Modifier.border(BorderStroke(1.5.dp, c.lineBrandPrimary), shape) else Modifier)
             .clickable(role = Role.Checkbox, onClick = onClick)
-            .semantics { selected = isSelected }
-            .padding(14.dp),
+            .semantics { selected = isSelected },
     ) {
-        Row(verticalAlignment = Alignment.Top) {
-            SourceBadge(s.id, 44.dp)
-            Spacer(Modifier.weight(1f))
-            WantedCheckBox(
-                onCheckedChange = { onClick() },
-                style = CheckBoxStyle.RoundCheckBox,
-                checkState = if (isSelected) CheckBoxState.Checked else CheckBoxState.Unchecked,
+        Column(
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            SourceBadge(s.id, 52.dp)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                s.name.removePrefix("The "),
+                style = t.label1Bold,
+                color = c.foregroundNeutralPrimary,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
             )
+            if (s.paid) {
+                Spacer(Modifier.height(6.dp))
+                WantedContentBadge(
+                    text = "구독 필요",
+                    type = ContentBadgeType.Outlined,
+                    size = ContentBadgeSize.XSmall,
+                    color = ContentBadgeColor.Neutral,
+                )
+            }
         }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            s.name.removePrefix("The "),
-            style = t.body1Bold,
-            color = c.foregroundNeutralPrimary,
-            minLines = 2,
-            maxLines = 2,
-        )
-        Spacer(Modifier.height(6.dp))
-        if (s.paid) {
-            WantedContentBadge(
-                text = "구독 필요",
-                type = ContentBadgeType.Outlined,
-                size = ContentBadgeSize.XSmall,
-                color = ContentBadgeColor.Neutral,
-            )
-        } else {
-            WantedContentBadge(
-                text = "무료",
-                type = ContentBadgeType.Solid,
-                size = ContentBadgeSize.XSmall,
-                color = ContentBadgeColor.Accent,
-            )
+        // 선택 표시: 오른쪽 위 둥근 체크(선택 안 됐을 때는 숨겨 차분하게).
+        if (isSelected) {
+            Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                WantedCheckBox(
+                    onCheckedChange = { onClick() },
+                    style = CheckBoxStyle.RoundCheckBox,
+                    checkState = CheckBoxState.Checked,
+                )
+            }
         }
     }
 }
+
+private const val COLUMNS = 3
 
 @Composable
 private fun SourceNote(name: String, note: String) {
@@ -186,7 +191,7 @@ internal fun TopicChips(
                 variant = WantedChipContract.ChipVariant.Solid,
                 isActive = active,
                 isEnable = enabled,
-                leadingContent = if (active) GlossIcons.checkThick else null,
+                leadingContent = GlossIcons.topic(topic.id),
                 onClick = { onToggle(topic.id) },
             )
         }

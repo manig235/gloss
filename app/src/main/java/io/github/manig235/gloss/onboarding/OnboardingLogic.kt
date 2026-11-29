@@ -20,7 +20,7 @@ object OnboardingLogic {
     }
 
     /** 알림 시각 빠른 선택(분). */
-    val presetMinutes = listOf(6 * 60 + 30, 7 * 60, 7 * 60 + 30, 8 * 60, 9 * 60)
+    val presetMinutes = listOf(6 * 60 + 30, 7 * 60, 7 * 60 + 30, 8 * 60)
 
     /** 0..1439분 → "오전 7:30" / "오후 12:05" / "오전 12:00"(자정). */
     fun formatTime(minuteOfDay: Int): String {

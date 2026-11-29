@@ -62,6 +62,7 @@ import io.github.manig235.gloss.home.GlossCard
 import io.github.manig235.gloss.home.GlossIcon
 import io.github.manig235.gloss.home.GlossIcons
 import io.github.manig235.gloss.home.PrimaryButton
+import io.github.manig235.gloss.home.QuietButton
 import io.github.manig235.gloss.home.StatusBanner
 import io.github.manig235.gloss.home.Tone
 import io.github.manig235.gloss.review.DailyReminder
@@ -139,6 +140,11 @@ fun OnboardingScreen(onDone: () -> Unit) {
 @Composable
 private fun TopProgress(step: Step, onBack: () -> Unit) {
     val c = DesignSystemTheme.colors
+    // 환영 화면은 진행 막대 없이 여백만(뒤로 갈 곳도 없다).
+    if (step == Step.WELCOME) {
+        Spacer(Modifier.height(24.dp))
+        return
+    }
     Row(
         Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -331,6 +337,8 @@ private fun TopicsStep(selected: Set<String>, onToggle: (String) -> Unit, onNext
         },
     ) {
         TopicChips(selected, onToggle)
+        Spacer(Modifier.height(20.dp))
+        Caption("처음에는 두세 개를 추천해요. 많이 고를수록 고를 기사가 늘어나요.")
     }
 }
 
@@ -348,7 +356,7 @@ private fun NotifyStep(minute: Int, onMinute: (Int) -> Unit, onNext: (enabled: B
             PrimaryButton("다음", onClick = {
                 if (permission.granted) onNext(true) else { asking = true; permission.request() }
             })
-            WantedTextButton(text = "알림 없이 할게요", modifier = Modifier.fillMaxWidth(), onClick = { onNext(false) })
+            QuietButton("알림 없이 할게요", onClick = { onNext(false) })
         },
     ) {
         NotifyTimePicker(minute, onMinute)
@@ -374,11 +382,11 @@ private fun LoginStep(auth: CodexAuth.State, onFinish: () -> Unit) {
             when (auth) {
                 is CodexAuth.State.LoggedIn -> PrimaryButton("시작하기", onClick = onFinish)
                 is CodexAuth.State.InProgress -> {
-                    WantedTextButton(text = "취소", modifier = Modifier.fillMaxWidth(), onClick = { CodexAuth.cancelLogin(context) })
+                    QuietButton("취소", onClick = { CodexAuth.cancelLogin(context) })
                 }
                 else -> {
                     PrimaryButton("ChatGPT로 로그인", onClick = { CodexAuth.startLogin(context) })
-                    WantedTextButton(text = "나중에 할게요", modifier = Modifier.fillMaxWidth(), onClick = onFinish)
+                    QuietButton("나중에 할게요", onClick = onFinish)
                 }
             }
         },

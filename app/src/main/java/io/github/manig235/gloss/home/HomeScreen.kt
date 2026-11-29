@@ -193,7 +193,7 @@ private fun Header(onVocab: () -> Unit, onSettings: () -> Unit) {
     val t = DesignSystemTheme.typography
     val now = remember { LocalDate.now() to LocalTime.now().hour }
     Row(
-        Modifier.fillMaxWidth().padding(start = ScreenPadding, end = 8.dp, top = 12.dp, bottom = 20.dp),
+        Modifier.fillMaxWidth().padding(start = ScreenPadding, end = 12.dp, top = 12.dp, bottom = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -201,9 +201,34 @@ private fun Header(onVocab: () -> Unit, onSettings: () -> Unit) {
             Spacer(Modifier.height(2.dp))
             Text(HomeLogic.greeting(now.second), style = t.title2Bold, color = c.foregroundNeutralPrimary)
         }
-        WantedTopAppBarIconButton(painter = painterResource(GlossIcons.book), tint = c.foregroundNeutralPrimary, onClick = onVocab)
-        WantedTopAppBarIconButton(painter = painterResource(GlossIcons.setting), tint = c.foregroundNeutralPrimary, onClick = onSettings)
+        HeaderIcon(GlossIcons.book, "단어장", onVocab)
+        HeaderIcon(GlossIcons.setting, "설정", onSettings)
     }
+}
+
+/** 머리 오른쪽 아이콘 버튼(48dp 터치 영역, 아이콘 24dp). */
+@Composable
+private fun HeaderIcon(icon: Int, label: String, onClick: () -> Unit) {
+    val c = DesignSystemTheme.colors
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        GlossIcon(icon, c.foregroundNeutralPrimary, size = 24.dp, contentDescription = label)
+    }
+}
+
+/** 작은 칸에 들어갈 매체 이름. */
+internal fun shortName(s: Source): String = when (s.id) {
+    "nyt" -> "NYT"
+    "wsj" -> "WSJ"
+    "wapo" -> "WaPo"
+    "bbc" -> "BBC"
+    "ap" -> "AP"
+    else -> s.name.removePrefix("The ")
 }
 
 // ---- 복습 --------------------------------------------------------------------
@@ -453,7 +478,7 @@ private fun BrowseSection(sources: List<Source>, onOpenSource: (Source) -> Unit,
             items(sources, key = { it.id }) { s ->
                 Column(
                     Modifier
-                        .width(64.dp)
+                        .width(68.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable(role = Role.Button, onClickLabel = "${s.name} 홈 열기") { onOpenSource(s) },
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -461,7 +486,7 @@ private fun BrowseSection(sources: List<Source>, onOpenSource: (Source) -> Unit,
                     SourceBadge(s.id, 52.dp)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        s.name.removePrefix("The "),
+                        shortName(s),
                         style = t.caption2Medium,
                         color = c.foregroundNeutralSecondary,
                         maxLines = 1,
