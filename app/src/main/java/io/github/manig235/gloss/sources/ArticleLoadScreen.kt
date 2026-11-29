@@ -151,7 +151,7 @@ fun ArticleLoadScreen(url: String?, onLoaded: (Long) -> Unit, onBack: () -> Unit
                 } else {
                     Spacer(Modifier.height(2.dp))
                 }
-                Banner(phase.reason, ctl.sourceForPage())
+                Banner(phase.reason, ctl.sourceForPage(), onLogin = if (ctl.canLogin()) ({ ctl.openLogin() }) else null)
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 // WebView는 항상 붙여 둔다(가려진 채로 불러와 본문을 뽑는다).
@@ -265,6 +265,20 @@ private class LoadController(
         phase = Phase.Browse(reason)
         if (webView.url != url) webView.loadUrl(url)
     }
+
+    /** 로그인 페이지에 다녀오는 중(돌아오면 본문을 자동으로 다시 뽑는다). */
+    private var loginPending = false
+
+    /** 매체의 전체 화면 로그인 페이지를 연다. 로그인 뒤 기사로 돌아오면 자동으로 본문을 가져온다. */
+    fun openLogin() {
+        val back = target ?: pageUrl ?: return
+        val login = sourceFor(back)?.loginUrlFor(back) ?: return
+        loginPending = true
+        phase = Phase.Browse(Reason.PAYWALL)
+        webView.loadUrl(login)
+    }
+
+    fun canLogin(): Boolean = (target ?: pageUrl)?.let { sourceFor(it)?.loginUrl } != null
 
     /** 하단 버튼: 지금 페이지에서 본문을 뽑는다. */
     fun extractNow() {
@@ -471,6 +485,12 @@ private class LoadController(
             pageLoading = false
             pageUrl = url
             if (phase is Phase.Fetching) scheduleAuto(700)
+            // 로그인 페이지에서 기사로 돌아왔다 → 잠깐 기다렸다가 본문을 다시 뽑는다.
+            val t = target
+            if (loginPending && url != null && t != null && ArticleUrl.sameArticle(t, url)) {
+                loginPending = false
+                scope.launch { delay(1_500); if (!destroyed) attempt(auto = false) }
+            }
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -578,57 +598,49 @@ private fun TopBar(ctl: LoadController, onClose: () -> Unit, onBack: () -> Unit)
     )
 }
 
-/** 사이트 위 안내 띠. */
+/** 사이트 위 안내 띠. 웹 화면을 가리지 않게 한두 줄로만. */
 @Composable
-private fun Banner(reason: Reason, source: Source?) {
+private fun Banner(reason: Reason, source: Source?, onLogin: (() -> Unit)?) {
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
     val (icon, title, body) = when (reason) {
         Reason.PAYWALL -> Triple(
             Icons.Outlined.Lock,
-            "구독 계정으로 로그인한 뒤 '본문 가져오기'를 눌러 주세요",
-            buildString {
-                append("로그인은 매체 화면에서 직접 하고, 비밀번호는 앱에 남지 않아요.")
-                source?.note?.let { append("\n").append(it) }
-            },
+            if (onLogin != null) "구독 계정 로그인이 필요해요" else "로그인한 뒤 '본문 가져오기'를 눌러 주세요",
+            source?.note,
         )
-        Reason.NOT_ARTICLE -> Triple(
-            Icons.Outlined.ErrorOutline,
-            "이 페이지에서 기사 본문을 찾지 못했어요",
-            "읽고 싶은 기사를 연 뒤 '이 기사 읽기'를 눌러 주세요.",
-        )
-        Reason.SLOW -> Triple(
-            Icons.Outlined.ErrorOutline,
-            "페이지가 늦게 열리고 있어요",
-            "기사가 다 보이면 아래 '본문 가져오기'를 눌러 주세요.",
-        )
-        Reason.MANUAL -> Triple(
-            Icons.Outlined.TouchApp,
-            "읽고 싶은 기사를 열고 '이 기사 읽기'를 눌러 주세요",
-            null,
-        )
+        Reason.NOT_ARTICLE -> Triple(Icons.Outlined.ErrorOutline, "기사를 연 뒤 '이 기사 읽기'를 눌러 주세요", null)
+        Reason.SLOW -> Triple(Icons.Outlined.ErrorOutline, "기사가 다 보이면 '본문 가져오기'를 눌러 주세요", null)
+        Reason.MANUAL -> Triple(Icons.Outlined.TouchApp, "읽고 싶은 기사를 열고 '이 기사 읽기'를 눌러 주세요", null)
     }
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(if (reason == Reason.PAYWALL) c.surfaceBrandSubtle else c.surfaceNeutralSecondary)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = if (body == null) Alignment.CenterVertically else Alignment.Top,
+            .padding(start = 12.dp, end = if (onLogin != null && reason == Reason.PAYWALL) 8.dp else 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             icon, contentDescription = null,
             tint = if (reason == Reason.PAYWALL) c.foregroundBrandPrimary else c.foregroundNeutralSecondary,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = t.label1Bold, color = c.foregroundNeutralPrimary)
-            if (body != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(body, style = t.caption1Regular, color = c.foregroundNeutralSecondary)
-            }
+            Text(title, style = t.label1Bold, color = c.foregroundNeutralPrimary, maxLines = 2)
+            if (body != null) Text(body, style = t.caption2Regular, color = c.foregroundNeutralSecondary, maxLines = 1)
+        }
+        if (onLogin != null && reason == Reason.PAYWALL) {
+            Spacer(Modifier.width(8.dp))
+            WantedButton(
+                text = "로그인",
+                type = ButtonType.PRIMARY,
+                size = ButtonSize.SMALL,
+                variant = ButtonVariant.SOLID,
+                onClick = onLogin,
+            )
         }
     }
 }

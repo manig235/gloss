@@ -17,7 +17,15 @@ data class Source(
     val note: String? = null,
     /** 이 매체 기사로 볼 호스트(하위 도메인 포함). 비우면 homepage 호스트. */
     val domains: List<String> = emptyList(),
+    /**
+     * 매체의 전체 화면 로그인 페이지. "{url}"은 로그인 뒤 돌아갈 기사 주소(인코딩)로 바뀐다.
+     * 기사 페이지 안의 로그인 팝업은 앱 안 브라우저에서 잘려 보이는 경우가 있어(NYT) 별도 페이지로 연다.
+     */
+    val loginUrl: String? = null,
 ) {
+    fun loginUrlFor(returnUrl: String): String? =
+        loginUrl?.replace("{url}", java.net.URLEncoder.encode(returnUrl, "UTF-8"))
+
     /** 주소 → 매체 판별에 쓰는 도메인(www. 뺀 것). */
     val hosts: List<String>
         get() = domains.ifEmpty { listOfNotNull(hostOf(homepage)) }
@@ -54,7 +62,8 @@ object SourceCatalog {
                 "culture" to listOf("https://rss.nytimes.com/services/xml/rss/nyt/Arts.xml"),
             ),
             note = "서울대생은 학교 메일로 무료 (nytimes.com/passes)",
-            domains = listOf("nytimes.com")),
+            domains = listOf("nytimes.com"),
+            loginUrl = "https://myaccount.nytimes.com/auth/enter-email?response_type=cookie&client_id=vi&redirect_uri={url}"),
         // WSJ 공식 피드(wsj.com/news/rss-news-and-feeds). 옛 feeds.a.dj.com은 2025-01 이후 멈췄다.
         Source("wsj", "The Wall Street Journal", "https://www.wsj.com", paid = true,
             feeds = mapOf(
