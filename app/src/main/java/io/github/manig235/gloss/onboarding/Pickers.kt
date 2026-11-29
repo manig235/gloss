@@ -1,0 +1,314 @@
+package io.github.manig235.gloss.onboarding
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.wanted.android.wanted.design.actions.chip.WantedChip
+import com.wanted.android.wanted.design.actions.chip.WantedChipContract
+import com.wanted.android.wanted.design.contents.contentbadge.ContentBadgeColor
+import com.wanted.android.wanted.design.contents.contentbadge.ContentBadgeSize
+import com.wanted.android.wanted.design.contents.contentbadge.ContentBadgeType
+import com.wanted.android.wanted.design.contents.contentbadge.WantedContentBadge
+import com.wanted.android.wanted.design.input.input.control.CheckBoxState
+import com.wanted.android.wanted.design.input.input.control.CheckBoxStyle
+import com.wanted.android.wanted.design.input.input.control.WantedCheckBox
+import com.wanted.android.wanted.design.input.picker.timepicker.WantedTimePickerWheel
+import com.wanted.android.wanted.design.theme.DesignSystemTheme
+import io.github.manig235.gloss.home.GlossIcon
+import io.github.manig235.gloss.home.GlossIcons
+import io.github.manig235.gloss.home.SourceBadge
+import io.github.manig235.gloss.sources.Source
+import io.github.manig235.gloss.sources.SourceCatalog
+import io.github.manig235.gloss.sources.Topic
+
+/*
+ * 첫 실행과 설정이 같이 쓰는 선택 조각: 매체 격자, 주제 칩, 알림 시각, 알림 권한.
+ */
+
+/** 매체 격자(2열). 누르면 선택/해제. 유료 매체는 "구독 필요", 고른 매체에 안내(note)가 있으면 격자 아래에 보인다. */
+@Composable
+internal fun SourceGrid(selected: Set<String>, onToggle: (String) -> Unit, sources: List<Source> = SourceCatalog.sources) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (row in sources.chunked(2)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (s in row) {
+                    SourceTile(s, s.id in selected, Modifier.weight(1f)) { onToggle(s.id) }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        for (s in sources) {
+            val note = s.note ?: continue
+            AnimatedVisibility(
+                visible = s.id in selected,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                SourceNote(s.name, note)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceTile(s: Source, isSelected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = DesignSystemTheme.colors
+    val t = DesignSystemTheme.typography
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(if (isSelected) c.surfaceBrandSubtle else c.surfaceNeutralSecondary)
+            .then(if (isSelected) Modifier.border(BorderStroke(1.5.dp, c.lineBrandPrimary), shape) else Modifier)
+            .clickable(role = Role.Checkbox, onClick = onClick)
+            .semantics { selected = isSelected }
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            SourceBadge(s.id, 44.dp)
+            Spacer(Modifier.weight(1f))
+            WantedCheckBox(
+                onCheckedChange = { onClick() },
+                style = CheckBoxStyle.RoundCheckBox,
+                checkState = if (isSelected) CheckBoxState.Checked else CheckBoxState.Unchecked,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            s.name.removePrefix("The "),
+            style = t.body1Bold,
+            color = c.foregroundNeutralPrimary,
+            minLines = 2,
+            maxLines = 2,
+        )
+        Spacer(Modifier.height(6.dp))
+        if (s.paid) {
+            WantedContentBadge(
+                text = "구독 필요",
+                type = ContentBadgeType.Outlined,
+                size = ContentBadgeSize.XSmall,
+                color = ContentBadgeColor.Neutral,
+            )
+        } else {
+            WantedContentBadge(
+                text = "무료",
+                type = ContentBadgeType.Solid,
+                size = ContentBadgeSize.XSmall,
+                color = ContentBadgeColor.Accent,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SourceNote(name: String, note: String) {
+    val c = DesignSystemTheme.colors
+    val t = DesignSystemTheme.typography
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(c.surfaceNeutralSecondary)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        GlossIcon(GlossIcons.bulb, c.foregroundBrandPrimary, size = 18.dp, modifier = Modifier.padding(top = 1.dp))
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(name.removePrefix("The "), style = t.caption1Bold, color = c.foregroundNeutralSecondary)
+            Spacer(Modifier.height(2.dp))
+            Text(note, style = t.body2Medium, color = c.foregroundNeutralPrimary)
+        }
+    }
+}
+
+/** 주제 칩(여러 개 선택). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TopicChips(
+    selected: Set<String>,
+    onToggle: (String) -> Unit,
+    topics: List<Topic> = SourceCatalog.topics,
+    size: WantedChipContract.ChipSize = WantedChipContract.ChipSize.Large,
+    enabled: Boolean = true,
+) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (topic in topics) {
+            val active = topic.id in selected
+            WantedChip(
+                text = topic.nameKo,
+                size = size,
+                variant = WantedChipContract.ChipVariant.Solid,
+                isActive = active,
+                isEnable = enabled,
+                leadingContent = if (active) GlossIcons.checkThick else null,
+                onClick = { onToggle(topic.id) },
+            )
+        }
+    }
+}
+
+/** 알림 시각: 큰 시각 카드(누르면 휠 선택 창) + 빠른 선택 칩. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NotifyTimePicker(minuteOfDay: Int, onChange: (Int) -> Unit, enabled: Boolean = true, showPresets: Boolean = true, onCard: Boolean = false) {
+    val c = DesignSystemTheme.colors
+    val t = DesignSystemTheme.typography
+    var open by remember { mutableStateOf(false) }
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (onCard) c.backgroundNeutralPrimary else c.surfaceNeutralSecondary)
+                .clickable(enabled = enabled, role = Role.Button, onClickLabel = "알림 시각 바꾸기") { open = true }
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(c.surfaceBrandSubtle),
+                contentAlignment = Alignment.Center,
+            ) { GlossIcon(GlossIcons.clock, c.foregroundBrandPrimary, size = 24.dp) }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text("매일", style = t.caption1Medium, color = c.foregroundNeutralSecondary)
+                Text(
+                    OnboardingLogic.formatTime(minuteOfDay),
+                    style = t.title2Bold,
+                    color = if (enabled) c.foregroundNeutralPrimary else c.foregroundDisablePrimary,
+                )
+            }
+            Text("바꾸기", style = t.label1Medium, color = if (enabled) c.foregroundBrandPrimary else c.foregroundDisablePrimary)
+        }
+        if (showPresets) {
+            Spacer(Modifier.height(12.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (m in OnboardingLogic.presetMinutes) {
+                    WantedChip(
+                        text = OnboardingLogic.formatTime(m),
+                        size = WantedChipContract.ChipSize.Medium,
+                        variant = WantedChipContract.ChipVariant.Outlined,
+                        isActive = m == minuteOfDay,
+                        isEnable = enabled,
+                        onClick = { onChange(m) },
+                    )
+                }
+            }
+        }
+    }
+    if (open) {
+        val (isAm, h, m) = OnboardingLogic.toTwelveHour(minuteOfDay)
+        WantedTimePickerWheel(
+            isAm = isAm,
+            hour = h,
+            minute = m,
+            confirm = "확인",
+            cancel = "취소",
+            title = "알림 시각",
+            onSelected = { am, hour, minute ->
+                onChange(OnboardingLogic.fromTwelveHour(am, hour, minute))
+                open = false
+            },
+            onDismissRequest = { open = false },
+        )
+    }
+}
+
+/** 알림 권한 상태와 요청 함수. Android 13 미만은 항상 허용으로 본다(앱 알림이 꺼져 있으면 false). */
+internal class NotifyPermission(val granted: Boolean, val request: () -> Unit)
+
+@Composable
+internal fun rememberNotifyPermission(onResult: (Boolean) -> Unit = {}): NotifyPermission {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(notificationsAllowed(context)) }
+    LifecycleResumeEffect(Unit) {
+        granted = notificationsAllowed(context)
+        onPauseOrDispose { }
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        granted = notificationsAllowed(context)
+        // 두 번 거절했거나 시스템이 창을 띄우지 않은 경우: 앱 알림 설정으로 안내한다.
+        val activity = context.findActivity()
+        if (!ok && Build.VERSION.SDK_INT >= 33 && activity != null &&
+            !activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+        ) openNotificationSettings(context)
+        onResult(granted)
+    }
+    return NotifyPermission(granted) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (!notificationsAllowed(context)) {
+            openNotificationSettings(context) // 권한은 있는데 앱 알림이 꺼져 있는 경우
+        } else {
+            onResult(true)
+        }
+    }
+}
+
+internal fun notificationsAllowed(context: Context): Boolean {
+    val permitted = Build.VERSION.SDK_INT < 33 ||
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    return permitted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+}
+
+private fun openNotificationSettings(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+}
+
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
