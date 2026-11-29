@@ -76,9 +76,21 @@ fun ReaderScreen(articleId: Long, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
-    DisposableEffect(articleId) {
-        AnalysisQueue.start(articleId)
-        onDispose { AnalysisQueue.stop(articleId) }
+    // 화면이 보일 때만 분석한다(Codex는 읽기 화면이 열려 있을 때만 돈다). 백그라운드로 가면 멈추고 돌아오면 이어서.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(articleId, lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> AnalysisQueue.start(articleId)
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> AnalysisQueue.stop(articleId)
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            AnalysisQueue.stop(articleId)
+        }
     }
     // 보고 있는 문단부터 분석하도록 앞당긴다(0번 항목은 머리글).
     LaunchedEffect(listState) {

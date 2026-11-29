@@ -29,7 +29,9 @@ import io.github.manig235.gloss.sources.SourceCatalog
  */
 @Composable
 internal fun SourceBadge(sourceId: String, size: Dp, modifier: Modifier = Modifier, fallbackName: String? = null) {
-    val name = SourceCatalog.byId(sourceId)?.name ?: fallbackName ?: sourceId
+    // 목록에 있는 매체는 실행 시 받은 파비콘(sources/SourceIcon, 실패하면 자체 글자 타일).
+    SourceCatalog.byId(sourceId)?.let { io.github.manig235.gloss.sources.SourceIcon(it, modifier, size); return }
+    val name = fallbackName ?: sourceId
     LetterTile(monogram(sourceId, name), sourceId, size, modifier)
 }
 

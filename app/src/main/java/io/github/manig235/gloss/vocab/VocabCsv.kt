@@ -45,10 +45,17 @@ object VocabCsv {
         return if (needsQuote) "\"" + field.replace("\"", "\"\"") + "\"" else field
     }
 
+    /**
+     * 기사 문장·제목은 외부에서 온 글이라 엑셀이 수식으로 실행하지 않게 막는다(CSV 수식 주입).
+     * =, +, -, @, 탭, CR로 시작하면 앞에 작은따옴표를 붙인다(OWASP 권고).
+     */
+    fun guardFormula(field: String): String =
+        if (field.isNotEmpty() && field[0] in "=+-@\t\r") "'" + field else field
+
     private fun line(out: Appendable, fields: List<String>) {
         fields.forEachIndexed { idx, f ->
             if (idx > 0) out.append(',')
-            out.append(escape(f))
+            out.append(escape(guardFormula(f)))
         }
         out.append("\r\n")
     }

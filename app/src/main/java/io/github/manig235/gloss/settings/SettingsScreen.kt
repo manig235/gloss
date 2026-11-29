@@ -90,7 +90,7 @@ private enum class Page(val title: String) { MAIN("설정"), SOURCES("매체"), 
 
 /** 설정: 읽을 기사(매체·주제) · 알림 · AI · 단어장 · 업데이트 · 앱 정보. 매체·주제는 같은 화면 안의 하위 페이지. */
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onVocab: () -> Unit = {}) {
     var page by rememberSaveable { mutableStateOf(Page.MAIN) }
     val back = { if (page == Page.MAIN) onBack() else page = Page.MAIN }
     BackHandler(enabled = page != Page.MAIN) { page = Page.MAIN }
@@ -113,7 +113,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             ) {
                 Spacer(Modifier.height(8.dp))
                 when (p) {
-                    Page.MAIN -> MainPage(onOpen = { page = it })
+                    Page.MAIN -> MainPage(onOpen = { page = it }, onVocab = onVocab)
                     Page.SOURCES -> SourcesPage()
                     Page.TOPICS -> TopicsPage()
                 }
@@ -153,7 +153,7 @@ private fun CardDivider() {
 // ---- 메인 ----------------------------------------------------------------------
 
 @Composable
-private fun MainPage(onOpen: (Page) -> Unit) {
+private fun MainPage(onOpen: (Page) -> Unit, onVocab: () -> Unit) {
     val settingsVersion by Graph.settings.version.collectAsState()
     val s = Graph.settings
     val selected = remember(settingsVersion) { s.selectedSources.mapNotNull { SourceCatalog.byId(it) }.sortedBy { SourceCatalog.sources.indexOf(it) } }
@@ -180,9 +180,11 @@ private fun MainPage(onOpen: (Page) -> Unit) {
     AiSection(settingsVersion)
     Section("단어장") {
         GlossCard {
-            Text("CSV 내보내기와 공유", style = DesignSystemTheme.typography.body1Medium, color = DesignSystemTheme.colors.foregroundNeutralPrimary)
-            Spacer(Modifier.height(2.dp))
-            Caption("단어장 화면 오른쪽 위에서 엑셀용 CSV로 내보내거나 카카오톡 등으로 공유할 수 있어요.")
+            NavRow(
+                title = "단어장 열기",
+                desc = "오른쪽 위에서 엑셀용 CSV로 내보내거나 카카오톡 등으로 공유할 수 있어요.",
+                onClick = onVocab,
+            )
         }
     }
     UpdateSection()

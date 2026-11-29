@@ -100,6 +100,6 @@ private fun GlossNavHost(nav: NavHostController) {
         }
         composable(Routes.REVIEW) { ReviewScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.VOCAB) { VocabScreen(onBack = { nav.popBackStack() }) }
-        composable(Routes.SETTINGS) { SettingsScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.SETTINGS) { SettingsScreen(onBack = { nav.popBackStack() }, onVocab = { nav.navigate(Routes.VOCAB) }) }
     }
 }
