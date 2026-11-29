@@ -211,7 +211,11 @@ private fun VocabList(
             Spacer(Modifier.weight(1f))
             if (cards != null) {
                 Text(
-                    if (dueNow > 0) "${cards.size}개 · 복습 ${dueNow}개" else "${cards.size}개",
+                    when {
+                        query.isNotBlank() -> "${shown.size}개 찾음"
+                        dueNow > 0 -> "${cards.size}개 · 복습 ${dueNow}개"
+                        else -> "${cards.size}개"
+                    },
                     style = t.label1Medium, color = c.foregroundNeutralTertiary,
                 )
             }
@@ -371,7 +375,7 @@ private fun CardDetail(card: Card, onBack: () -> Unit, onDelete: () -> Unit) {
             InfoRow("저장한 날", DueFormat.date(card.createdAt))
             Spacer(Modifier.height(28.dp))
             WantedButton(
-                text = "단어장에서 지우기", type = ButtonType.NEGATIVE, variant = ButtonVariant.OUTLINED, size = ButtonSize.MEDIUM,
+                text = "단어장에서 지우기", type = ButtonType.ASSISTIVE, variant = ButtonVariant.OUTLINED, size = ButtonSize.MEDIUM,
                 onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(24.dp))

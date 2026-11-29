@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -52,7 +54,7 @@ fun ClozeSentence(
     val answer = sentence.substring(start, end)
     val n = answer.length
     // 긴 숙어도 한 줄을 넘지 않게 칸 폭을 줄인다(본문 글자 크기 기준 em).
-    val slotEm = min(0.82f, 15f / n)
+    val slotEm = min(0.95f, 16f / n)
     val text = buildAnnotatedString {
         append(sentence.substring(0, start))
         appendInlineContent(BLANK, "[$n]")
@@ -75,7 +77,7 @@ fun ClozeSentence(
                         val isCursor = k == letters.length
                         val label = shown?.toString() ?: if (isHint) answer[i].toString() else ""
                         Box(
-                            Modifier.width(slotW).fillMaxHeight().padding(horizontal = (slotW * 0.08f)),
+                            Modifier.width(slotW).fillMaxHeight().padding(horizontal = (slotW * 0.1f)),
                             contentAlignment = Alignment.BottomCenter,
                         ) {
                             Text(
@@ -86,9 +88,11 @@ fun ClozeSentence(
                                     isHint -> c.foregroundNeutralTertiary
                                     else -> Color.Transparent
                                 },
-                                modifier = Modifier.align(Alignment.Center),
+                                // 칸보다 넓은 글자(m, w)도 잘리지 않게 칸 밖으로 넘쳐 그린다.
+                                modifier = Modifier.align(Alignment.Center).wrapContentWidth(unbounded = true),
                                 maxLines = 1,
                                 softWrap = false,
+                                overflow = TextOverflow.Visible,
                             )
                             Box(
                                 Modifier.fillMaxWidth().height(if (isCursor) 2.5.dp else 2.dp).clip(RoundedCornerShape(1.dp))

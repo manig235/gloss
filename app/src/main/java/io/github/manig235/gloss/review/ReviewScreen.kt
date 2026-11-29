@@ -36,7 +36,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -45,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.wanted.android.wanted.design.actions.button.WantedButton
 import com.wanted.android.wanted.design.actions.button.textbutton.WantedTextButton
 import com.wanted.android.wanted.design.actions.button.textbutton.WantedTextButtonColor
+import com.wanted.android.wanted.design.actions.button.textbutton.WantedTextButtonSize
 import com.wanted.android.wanted.design.contents.contentbadge.ContentBadgeColor
 import com.wanted.android.wanted.design.contents.contentbadge.ContentBadgeSize
 import com.wanted.android.wanted.design.contents.contentbadge.ContentBadgeType
@@ -135,7 +138,7 @@ private fun Quiz(
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         ) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(4.dp))
             if (feedback == null) {
                 Prompt(card)
                 Spacer(Modifier.height(20.dp))
@@ -145,13 +148,22 @@ private fun Quiz(
                         typed = session.input, hintUsed = session.hintUsed,
                         style = t.body1ReadingMedium.copy(fontSize = t.headline2Medium.fontSize, lineHeight = t.headline2Medium.lineHeight * 1.25f),
                     )
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        WantedContentBadge(
+                            text = letterCountLabel(card.answer), size = ContentBadgeSize.XSmall,
+                            type = ContentBadgeType.Solid, color = ContentBadgeColor.Neutral,
+                        )
+                        if (session.hintUsed) {
+                            Text("${card.answer.first()}(으)로 시작해요", style = t.caption1Medium, color = c.foregroundNeutralTertiary)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        WantedTextButton(
+                            text = "모르겠어요", color = WantedTextButtonColor.ASSISTIVE,
+                            size = WantedTextButtonSize.SMALL, onClick = { onSubmit(true) },
+                        )
+                    }
                 }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    letterCountLabel(card.answer) + if (session.hintUsed) " · 힌트: ${card.answer.first()}로 시작" else "",
-                    style = t.caption1Medium, color = c.foregroundNeutralTertiary,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
             } else {
                 FeedbackBody(feedback.attempt)
             }
@@ -161,8 +173,8 @@ private fun Quiz(
         // 입력칸 + 버튼: 키보드 바로 위에 붙는다.
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 12.dp)) {
             WantedTextField(
-                text = if (feedback == null) session.input else feedback.attempt.typed,
-                onValueChange = { if (feedback == null) session.input = it.replace("\n", "") },
+                value = if (feedback == null) session.answerField else TextFieldValue(feedback.attempt.typed, TextRange(feedback.attempt.typed.length)),
+                onValueChange = { if (feedback == null) session.answerField = it.copy(text = it.text.replace("\n", "")) },
                 placeholder = "영어로 입력",
                 status = when (feedback?.attempt?.verdict?.outcome) {
                     Outcome.CORRECT -> WantedTextFieldDefaults.Status.Positive
@@ -201,9 +213,6 @@ private fun Quiz(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
-                    WantedTextButton(text = "모르겠어요", color = WantedTextButtonColor.ASSISTIVE, onClick = { onSubmit(true) })
-                }
             } else {
                 WantedButton(
                     text = "다음",
@@ -223,7 +232,7 @@ private fun Prompt(card: Card) {
     val t = DesignSystemTheme.typography
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("문맥 뜻", style = t.label1Medium, color = c.foregroundNeutralTertiary)
-        card.info.pos?.takeIf { it.isNotBlank() }?.let {
+        card.info.pos?.takeIf { it.isNotBlank() && !(card.info.isPhrase && it.startsWith("phr")) }?.let {
             WantedContentBadge(text = it, size = ContentBadgeSize.XSmall, type = ContentBadgeType.Outlined, color = ContentBadgeColor.Neutral)
         }
         if (card.info.isPhrase) {
@@ -348,7 +357,10 @@ private fun EmptyState(e: Phase.Empty, onBack: () -> Unit) {
         Text(
             when {
                 !e.hasCards -> "기사를 읽다가 모르는 단어를 누르면\n여기에서 그 문장으로 복습해요."
-                e.nextDue != null -> "다음 복습은 ${DueFormat.absolute(e.nextDue, now)}\n그날 단어 ${e.nextDueCount}개가 기다리고 있어요."
+                e.nextDue != null -> {
+                    val day = when (DueFormat.calendarDaysBetween(now, e.nextDue)) { 0 -> "오늘"; 1 -> "내일"; else -> "그날" }
+                    "다음 복습은 ${DueFormat.absolute(e.nextDue, now)}이에요.\n$day 복습할 단어는 ${e.nextDueCount}개예요."
+                }
                 else -> "잊을 때쯤 다시 불러올게요."
             },
             style = t.body1Regular, color = c.foregroundNeutralSecondary, textAlign = TextAlign.Center,
@@ -382,7 +394,7 @@ private fun Summary(s: Phase.Summary, onBack: () -> Unit) {
             Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Stat("복습한 단어", "${s.reviewed}개", Modifier.weight(1f))
-                Stat("한 번에 정답", "$accuracy%", Modifier.weight(1f))
+                Stat("정답률", "$accuracy%", Modifier.weight(1f))
                 Stat("다음 복습", s.nextDue?.let { DueFormat.relative(it, System.currentTimeMillis()) } ?: "-", Modifier.weight(1f))
             }
             Spacer(Modifier.height(28.dp))

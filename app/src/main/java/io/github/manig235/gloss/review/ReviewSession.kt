@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import io.github.manig235.gloss.Graph
 import io.github.manig235.gloss.data.Card
 import io.github.manig235.gloss.data.Rating
@@ -45,7 +47,9 @@ class ReviewSession(private val clock: () -> Long = System::currentTimeMillis) {
         private set
     var current by mutableStateOf<Card?>(null)
         private set
-    var input by mutableStateOf("")
+    /** 입력칸 값(커서 위치 포함: 힌트로 첫 글자를 채우면 커서를 끝에 둔다). */
+    var answerField by mutableStateOf(TextFieldValue(""))
+    val input: String get() = answerField.text
     var hintUsed by mutableStateOf(false)
         private set
     var total by mutableIntStateOf(0)
@@ -86,7 +90,7 @@ class ReviewSession(private val clock: () -> Long = System::currentTimeMillis) {
         if (phase != Phase.Asking) return
         hintUsed = true
         val first = card.answer.first().toString()
-        if (input.isBlank()) input = first
+        if (input.isBlank()) answerField = TextFieldValue(first, TextRange(first.length))
     }
 
     /** 채점 → FSRS → 저장(IO). [giveUp]이면 입력과 상관없이 오답. */
@@ -135,7 +139,7 @@ class ReviewSession(private val clock: () -> Long = System::currentTimeMillis) {
 
     private fun advance() {
         current = queue.removeFirst()
-        input = ""
+        answerField = TextFieldValue("")
         hintUsed = false
         askedAt = SystemClock.elapsedRealtime()
         phase = Phase.Asking

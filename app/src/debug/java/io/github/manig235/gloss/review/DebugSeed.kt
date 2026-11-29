@@ -69,7 +69,7 @@ object DebugSeed {
             )
             val card = when (i) {
                 0, 1, 2 -> base // 새 카드, 지금 복습
-                3 -> base.copy(state = CardState.REVIEW, stability = 2.3, difficulty = 5.0, reps = 2, lastReview = now - 3 * DAY, due = now - DAY)
+                3 -> base.copy(state = CardState.REVIEW, stability = 2.3, difficulty = 5.0, reps = 2, lastReview = now - 4 * DAY, due = now - 2 * DAY)
                 4 -> base.copy(state = CardState.REVIEW, stability = 8.3, difficulty = 3.0, reps = 3, lapses = 1, lastReview = now - 9 * DAY, due = now - 2 * MIN)
                 5 -> base.copy(state = CardState.REVIEW, stability = 4.0, difficulty = 4.0, reps = 2, lastReview = now - DAY, due = now + 3 * DAY)
                 6 -> base.copy(state = CardState.REVIEW, stability = 12.0, difficulty = 3.5, reps = 4, lastReview = now - 2 * DAY, due = now + 10 * DAY)
