@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:media="http://search.yahoo.com/mrss/" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
+  <channel>
+    <title>World news | The Guardian</title>
+    <link>https://www.theguardian.com/world</link>
+    <image><title>The Guardian</title><url>https://assets.guim.co.uk/images/guardian-logo-rss.png</url><link>https://www.theguardian.com</link></image>
+    <item>
+      <title>Mad about mara: the DIY dance movement helping young Nigerians escape the daily grind</title>
+      <link>https://www.theguardian.com/world/2026/nov/27/mad-about-mara?CMP=Share_iOSApp_Other</link>
+      <description>&lt;p&gt;What started as one artist’s response to being cut out of a music video has exploded&lt;/p&gt;&lt;p&gt;As a student in Ilorin, Lawal Habeeb Kola loved staying in his hostel room &amp;amp; producing beats.&lt;/p&gt; &lt;a href="https://www.theguardian.com/world/2026/nov/27/mad-about-mara"&gt;Continue reading...&lt;/a&gt;</description>
+      <category domain="https://www.theguardian.com/world/nigeria">Nigeria</category>
+      <pubDate>Fri, 27 Nov 2026 06:00:56 GMT</pubDate>
+      <guid>https://www.theguardian.com/world/2026/nov/27/mad-about-mara</guid>
+      <media:content width="140" url="https://i.guim.co.uk/img/small.jpg"><media:credit scheme="urn:ebu">Photograph: Someone</media:credit></media:content>
+      <media:content width="460" url="https://i.guim.co.uk/img/large.jpg?width=460&amp;quality=85"><media:credit scheme="urn:ebu">Photograph: Someone</media:credit></media:content>
+      <dc:creator>Jane Doe</dc:creator>
+      <dc:date>2026-11-27T06:00:56Z</dc:date>
+    </item>
+    <item>
+      <title>Live: Middle East crisis – latest updates</title>
+      <link>https://www.theguardian.com/world/live/2026/nov/29/middle-east-live</link>
+      <description>Latest updates&nbsp;here</description>
+      <pubDate>Sun, 29 Nov 2026 10:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[No link here]]></title>
+      <description>Should be skipped</description>
+    </item>
+  </channel>
+</rss>

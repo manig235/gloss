@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:media="http://search.yahoo.com/mrss/" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
+<channel><title>WSJ.com: World News</title><link>https://www.wsj.com/world</link>
+<image><title>WSJ.com: World News</title><url>http://online.wsj.com/img/wsj_sm_logo.gif</url><link>https://www.wsj.com/world</link></image>
+<item>
+<guid isPermaLink="false">WP-WSJ-0004095339</guid>
+<title>How Drug Lords Transformed the Amazon Into an Underworld Crossroads</title>
+<description>From cocaine to illegal gold and timber, criminal gangs are exploiting the rain forest&#x2019;s vast, lawless frontiers.</description>
+<link>https://www.wsj.com/world/americas/how-drug-lords-transformed-the-amazon-d6a4dd56?mod=rss_worldnews</link>
+<pubDate>Sun, 29 Nov 2026 10:30:00 GMT</pubDate>
+<dc:creator>Samantha Pearson</dc:creator>
+<media:content url="https://images.wsj.net/im-34406941" medium="image" type="image/jpeg"><media:credit>Tommaso Protti</media:credit></media:content>
+</item>
+<item>
+<title>Item with encoded content</title>
+<link>https://www.wsj.com/world/asia/second-story-abc123</link>
+<pubDate>Sat, 3 Oct 2026 08:00:00 -0400</pubDate>
+<content:encoded><![CDATA[<img src='https://media.example.com/photo.jpg' alt='x'/><p>Netanyahu said Saturday night that he was willing.</p><img src='https://media.npr.org/include/images/tracking/npr-rss-pixel.png?story=1' />]]></content:encoded>
+<enclosure url="https://media.example.com/audio.mp3" type="audio/mpeg" length="1"/>
+</item>
+</channel></rss>

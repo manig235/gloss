@@ -44,3 +44,21 @@ SOFTWARE.
 
 - `libcodex.so`, `libcodex-modehost.so`(빌드 시 생성): 공식 릴리스 바이너리, **Apache-2.0**. 저장소에 커밋하지 않고 `scripts/fetch-codex.sh`로 받는다.
 - `codex/` 패키지의 실행·프록시·로그인 코드는 같은 저자의 etl-android(영민이)에서 옮겼다.
+
+## Mozilla Readability.js 0.6.0
+
+- 위치: `app/src/main/assets/readability/Readability.js`(원본 그대로, 수정 없음), 라이선스 원문 `app/src/main/assets/readability/LICENSE.md`.
+- **Apache-2.0**, Copyright (c) 2010 Arc90 Inc. npm `@mozilla/readability`.
+- 용도: 앱 안 브라우저에서 기사 본문 추출(`sources/`). Gloss 쪽 추출 코드 `assets/readability/gloss-extract.js`는 이 저장소(Apache-2.0).
+
+## Montage (Wanted 디자인 시스템) — `com.github.wanteddev:montage-android`
+
+- **MIT License**, Wanted Lab. JitPack으로 받는 빌드 의존성(저장소에 포함하지 않음). 모든 화면의 컴포넌트·색·글꼴 토큰.
+
+## AndroidX / Jetpack Compose / Kotlin coroutines / Material Components
+
+- **Apache-2.0**. Gradle 의존성(저장소에 포함하지 않음).
+
+## 매체 로고·파비콘
+
+앱에 넣지 않는다. 실행 시 각 매체 사이트에서 직접 받아 폰에 캐시한다(`sources/FaviconLoader`).
