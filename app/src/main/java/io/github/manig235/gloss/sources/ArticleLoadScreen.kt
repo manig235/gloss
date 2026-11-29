@@ -588,7 +588,7 @@ private fun Banner(reason: Reason, source: Source?) {
             Icons.Outlined.Lock,
             "구독 계정으로 로그인한 뒤 '본문 가져오기'를 눌러 주세요",
             buildString {
-                append("로그인은 매체 페이지에서 직접 해요. 비밀번호는 앱에 저장되지 않아요.")
+                append("로그인은 매체 화면에서 직접 하고, 비밀번호는 앱에 남지 않아요.")
                 source?.note?.let { append("\n").append(it) }
             },
         )
