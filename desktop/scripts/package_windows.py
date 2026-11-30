@@ -83,6 +83,34 @@ def safe_extract_zip(archive: Path, destination: Path, strip_root: bool = False)
                     shutil.copyfileobj(stream, writer)
 
 
+def write_notices(base: Path, jre_legal: str, fonts: str) -> None:
+    """[base]/LICENSE.txt + [base]/licenses/(구성 요소 안내·npm 라이선스). Windows·Mac 패키징 공통."""
+    notices = base / "licenses"
+    notices.mkdir()
+    shutil.copyfile(REPO / "LICENSE", base / "LICENSE.txt")
+    if (REPO / "docs/THIRD_PARTY.md").is_file():
+        shutil.copyfile(REPO / "docs/THIRD_PARTY.md", notices / "THIRD_PARTY.md")
+    (notices / "README.txt").write_text(
+        "Gloss PC에 들어 있는 것:\n"
+        f"- Electron {ELECTRON_VERSION} (MIT, Chromium 라이선스는 LICENSES.chromium.html)\n"
+        f"- Eclipse Temurin JRE 17.0.21.1+2 (GPLv2 + Classpath Exception, {jre_legal})\n"
+        f"- OpenAI Codex {fetch_codex.VERSION} (Apache-2.0, https://github.com/openai/codex)\n"
+        f"- Wanted Montage @montage-ui/core 4.4.0 (MIT), React (MIT), Pretendard (OFL, {fonts})\n"
+        "- org.json, sqlite-jdbc(Apache-2.0), Kotlin·kotlinx.coroutines(Apache-2.0), JNA(Apache-2.0/LGPL)\n"
+        "- 영한사전 자료: 위키낱말사전 기반(CC BY-SA)\n", encoding="utf-8")
+    lock = json.loads((ROOT / "ui/package-lock.json").read_text(encoding="utf-8"))
+    for location, info in lock.get("packages", {}).items():
+        if not location.startswith("node_modules/") or info.get("dev"):
+            continue
+        module = ROOT / "ui" / location
+        destination = notices / "npm" / location.removeprefix("node_modules/").replace("/", "_")
+        for pattern in ("LICENSE*", "LICENCE*", "COPYING*", "NOTICE*"):
+            for notice in module.glob(pattern):
+                if notice.is_file():
+                    destination.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(notice, destination / notice.name)
+
+
 def version() -> str:
     ui = json.loads((ROOT / "ui/package.json").read_text(encoding="utf-8"))["version"]
     gradle = (ROOT / "build.gradle.kts").read_text(encoding="utf-8")
@@ -121,30 +149,7 @@ def package(cache: Path) -> Path:
         safe_extract_zip(fetch(JRE_URL, JRE_HASH, cache), app / "jre", strip_root=True)
         assert (app / "jre/bin/java.exe").is_file()
 
-        notices = app / "licenses"
-        notices.mkdir()
-        shutil.copyfile(REPO / "LICENSE", app / "LICENSE.txt")
-        if (REPO / "docs/THIRD_PARTY.md").is_file():
-            shutil.copyfile(REPO / "docs/THIRD_PARTY.md", notices / "THIRD_PARTY.md")
-        (notices / "README.txt").write_text(
-            "Gloss PC에 들어 있는 것:\n"
-            f"- Electron {ELECTRON_VERSION} (MIT, Chromium 라이선스는 LICENSES.chromium.html)\n"
-            "- Eclipse Temurin JRE 17.0.21.1+2 (GPLv2 + Classpath Exception, jre/legal)\n"
-            f"- OpenAI Codex {fetch_codex.VERSION} (Apache-2.0, https://github.com/openai/codex)\n"
-            "- Wanted Montage @montage-ui/core 4.4.0 (MIT), React (MIT), Pretendard (OFL, resources/app/dist/fonts/OFL.txt)\n"
-            "- org.json, sqlite-jdbc(Apache-2.0), Kotlin·kotlinx.coroutines(Apache-2.0), JNA(Apache-2.0/LGPL)\n"
-            "- 영한사전 자료: 위키낱말사전 기반(CC BY-SA)\n", encoding="utf-8")
-        lock = json.loads((ROOT / "ui/package-lock.json").read_text(encoding="utf-8"))
-        for location, info in lock.get("packages", {}).items():
-            if not location.startswith("node_modules/") or info.get("dev"):
-                continue
-            module = ROOT / "ui" / location
-            destination = notices / "npm" / location.removeprefix("node_modules/").replace("/", "_")
-            for pattern in ("LICENSE*", "LICENCE*", "COPYING*", "NOTICE*"):
-                for notice in module.glob(pattern):
-                    if notice.is_file():
-                        destination.mkdir(parents=True, exist_ok=True)
-                        shutil.copyfile(notice, destination / notice.name)
+        write_notices(app, jre_legal="jre/legal", fonts="resources/app/dist/fonts/OFL.txt")
 
         (app / "BUILD.json").write_text(json.dumps({
             "gloss": ver, "electron": ELECTRON_VERSION, "jre": "Temurin 17.0.21.1+2", "codex": fetch_codex.VERSION,

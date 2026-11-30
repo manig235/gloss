@@ -27,6 +27,24 @@ def digest(stream) -> str:
     return h.hexdigest()
 
 
+# 백엔드 jar에 꼭 있어야 하는 것(Windows·Mac 검사 공통).
+JAR_REQUIRED = (
+    "io/github/manig235/gloss/desktop/BridgeMainKt.class", "io/github/manig235/gloss/desktop/Controller.class",
+    "io/github/manig235/gloss/reader/ReaderSession.class", "io/github/manig235/gloss/ai/CodexAnalyzer.class",
+    "io/github/manig235/gloss/codex/CodexRuntime.class", "io/github/manig235/gloss/data/GlossSchema.class",
+    "dict/en_ko.tsv.gz", "io/github/manig235/gloss/ai/common_words.txt",
+)
+
+
+def check_jar(data: bytes) -> zipfile.ZipFile:
+    jar = zipfile.ZipFile(io.BytesIO(data))
+    classes = set(jar.namelist())
+    for cls in JAR_REQUIRED:
+        assert cls in classes, "jar에 없어요: " + cls
+    assert not any(n.startswith("android/") for n in classes)
+    return jar
+
+
 def verify(path: Path) -> None:
     with path.open("rb") as s:
         assert digest(s) == path.with_suffix(".zip.sha256").read_text().split()[0], "ZIP 체크섬이 달라요"
@@ -51,14 +69,7 @@ def verify(path: Path) -> None:
             assert required in names, "없어요: " + required
         app_pkg = json.loads(z.read("Gloss/resources/app/package.json"))
         jar_name = f"Gloss/lib/gloss-desktop-{app_pkg['version']}.jar"
-        jar = zipfile.ZipFile(io.BytesIO(z.read(jar_name)))
-        classes = set(jar.namelist())
-        for cls in ("io/github/manig235/gloss/desktop/BridgeMainKt.class", "io/github/manig235/gloss/desktop/Controller.class",
-                    "io/github/manig235/gloss/reader/ReaderSession.class", "io/github/manig235/gloss/ai/CodexAnalyzer.class",
-                    "io/github/manig235/gloss/codex/CodexRuntime.class", "io/github/manig235/gloss/data/GlossSchema.class",
-                    "dict/en_ko.tsv.gz", "io/github/manig235/gloss/ai/common_words.txt"):
-            assert cls in classes, "jar에 없어요: " + cls
-        assert not any(n.startswith("android/") for n in classes)
+        check_jar(z.read(jar_name))
         print(f"PASS: {path.name} · 파일 {len(manifest)}개 · Gloss {app_pkg['version']}")
 
 
