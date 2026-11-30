@@ -1,0 +1,45 @@
+// 셸 경계 검사: 렌더러 요청 허용 목록·값 모양, 로그인 주소 제한, 업데이트 자산 고르기.
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {validCall, isAuthLink, isExternalLink} = require('../electron/validation.cjs');
+const {pick, channel, newer} = require('../electron/updates.cjs');
+
+test('허용한 요청만', () => {
+  assert.ok(validCall('app.state', {}));
+  assert.ok(validCall('reader.word', {readerId: '123e4567-e89b-12d3-a456-426614174000', paragraph: 1, start: 3, end: 9, phrase: true}));
+  assert.ok(!validCall('vocab.import', {text: '{}'}), '파일 내용은 셸만 보낸다');
+  assert.ok(!validCall('articles.add', {url: 'https://x'}), '기사 저장은 셸만');
+  assert.ok(!validCall('reader.word', {readerId: '../x', paragraph: 1, start: 1, end: 2}));
+  assert.ok(!validCall('reader.word', {readerId: '123e4567-e89b-12d3-a456-426614174000', paragraph: -1, start: 1, end: 2}));
+  assert.ok(!validCall('reader.word', {readerId: '123e4567-e89b-12d3-a456-426614174000', paragraph: 0, start: 5, end: 5}));
+  assert.ok(!validCall('app.state', {id: 3}), '응답 번호는 셸이 정한다');
+  assert.ok(!validCall('settings.set', {settings: {homeTab: 3}}));
+  assert.ok(validCall('settings.set', {settings: {model: null, homeTab: 1}}));
+  assert.ok(!validCall('review.submit', {typed: 'x'.repeat(501)}));
+});
+
+test('로그인은 auth.openai.com https만, 외부 링크는 https만', () => {
+  assert.ok(isAuthLink('https://auth.openai.com/oauth/authorize?x=1'));
+  assert.ok(!isAuthLink('https://auth.openai.com.evil.example/'));
+  assert.ok(!isAuthLink('http://auth.openai.com/'));
+  assert.ok(isExternalLink('https://www.nytimes.com/2026/a.html'));
+  assert.ok(!isExternalLink('file:///etc/passwd'));
+  assert.ok(!isExternalLink('https://user:pw@example.com/'));
+});
+
+test('업데이트: 이 OS 태그의 업로드된 정확한 자산만', () => {
+  const win = channel('win32', 'x64'), mac = channel('darwin', 'arm64');
+  const asset = (tag, name, state = 'uploaded') => ({name, state, browser_download_url: `https://github.com/manig235/gloss/releases/download/${tag}/${name}`});
+  const releases = [
+    {tag_name: 'v0.3.0', assets: [asset('v0.3.0', 'gloss-v0.3.0.apk')]},
+    {tag_name: 'windows-v0.2.0', assets: [asset('windows-v0.2.0', 'gloss-windows-x64-v0.2.0.zip')]},
+    {tag_name: 'windows-v0.3.0', assets: [asset('windows-v0.3.0', 'gloss-windows-x64-v0.3.0.zip', 'starter')]},
+    {tag_name: 'windows-v0.2.5', draft: true, assets: [asset('windows-v0.2.5', 'gloss-windows-x64-v0.2.5.zip')]},
+    {tag_name: 'mac-v0.2.1', assets: [asset('mac-v0.2.1', 'gloss-mac-arm64-v0.2.1.dmg')]},
+  ];
+  assert.equal(pick(releases, '0.1.0', win).version, '0.2.0');
+  assert.equal(pick(releases, '0.2.0', win), null);
+  assert.equal(pick(releases, '0.1.0', mac).version, '0.2.1');
+  assert.equal(channel('linux', 'x64'), null);
+  assert.ok(newer('0.10.0', '0.9.9'));
+});

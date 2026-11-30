@@ -1,0 +1,47 @@
+// 렌더러가 보낼 수 있는 백엔드 요청(허용 목록)과 값 모양 검사. 렌더러는 파일 경로·임의 URL을 넘기지 못한다.
+const ACTIONS = new Set([
+  'app.state', 'auth.login', 'auth.cancel', 'auth.logout', 'auth.reopen', 'models.list', 'settings.set', 'home',
+  'articles.list', 'articles.sample', 'reader.open', 'reader.close', 'reader.word', 'reader.sentence', 'reader.marker',
+  'reader.closePopup', 'reader.add', 'reader.remove', 'reader.retryPopup', 'reader.retryExplain', 'reader.retryParagraph',
+  'reader.visible', 'reader.settled', 'vocab.list', 'vocab.delete', 'review.start', 'review.state', 'review.hint',
+  'review.submit', 'review.next',
+]);
+// 셸(main)만 보내는 요청: 파일 내용이 오가거나 기사 담당의 브라우저 창이 쓴다.
+const SHELL_ONLY = new Set(['vocab.csv', 'vocab.export', 'vocab.import', 'articles.add']);
+
+const int = v => Number.isSafeInteger(v) && v >= 0;
+const READER_ID = /^[0-9a-f-]{36}$/;
+
+function validCall(action, params) {
+  if (typeof action !== 'string' || !ACTIONS.has(action)) return false;
+  if (!params || typeof params !== 'object' || Array.isArray(params)) return false;
+  if (JSON.stringify(params).length > 100000) return false;
+  if ('id' in params || 'action' in params) return false;
+  if ('readerId' in params && (typeof params.readerId !== 'string' || !READER_ID.test(params.readerId))) return false;
+  for (const key of ['paragraph', 'start', 'end', 'offset', 'first', 'last', 'articleId', 'cardId']) if (key in params && !int(params[key])) return false;
+  if ('start' in params && 'end' in params && params.end <= params.start) return false;
+  if ('typed' in params && (typeof params.typed !== 'string' || params.typed.length > 500)) return false;
+  for (const key of ['device', 'phrase', 'giveUp']) if (key in params && typeof params[key] !== 'boolean') return false;
+  if (action === 'settings.set') {
+    const s = params.settings;
+    if (!s || typeof s !== 'object' || Array.isArray(s)) return false;
+    if ('model' in s && s.model !== null && (typeof s.model !== 'string' || s.model.length > 200)) return false;
+    if ('homeTab' in s && ![0, 1].includes(s.homeTab)) return false;
+    if ('onboardingDone' in s && typeof s.onboardingDone !== 'boolean') return false;
+  }
+  return true;
+}
+
+/** 로그인 주소는 OpenAI 인증 서버(https)만 연다. */
+function isAuthLink(value) {
+  if (typeof value !== 'string' || value.length > 16000) return false;
+  try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password && url.hostname === 'auth.openai.com'; } catch { return false; }
+}
+
+/** 기사·프로젝트 페이지처럼 사용자가 눌러 여는 외부 링크(https만, 계정 정보 없는 주소). */
+function isExternalLink(value) {
+  if (typeof value !== 'string' || value.length > 4000) return false;
+  try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; }
+}
+
+module.exports = {validCall, isAuthLink, isExternalLink, ACTIONS, SHELL_ONLY};

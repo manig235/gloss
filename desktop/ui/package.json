@@ -1,0 +1,29 @@
+{
+  "name": "gloss-desktop-ui",
+  "productName": "Gloss",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "vite": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "start": "electron .",
+    "dev": "node scripts/dev.cjs",
+    "test": "node --test tests/wordSlots.test.mjs tests/shell.test.cjs",
+    "smoke": "node tests/smoke.cjs"
+  },
+  "dependencies": {
+    "@montage-ui/core": "4.4.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@montage-ui/icon": "4.4.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "electron": "45.5.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.0"
+  }
+}
