@@ -1,0 +1,353 @@
+# PC 앱(desktop/) 빌드·배포. 태그 windows-v<버전> → Windows ZIP, mac-v<버전> → Mac dmg(arm64·x64).
+# 손으로 돌리면(workflow_dispatch) 빌드·검사만 하고 아티팩트로 올린다(릴리스는 만들지 않음).
+# 릴리스는 --latest=false: 안드로이드 앱의 업데이트 확인이 쓰는 releases/latest(v<버전>)를 건드리지 않는다.
+# 필요한 비밀값·인증서 발급은 docs/release.md "PC 앱" 절.
+name: Desktop release
+
+on:
+  push:
+    tags:
+      - 'windows-v*'
+      - 'mac-v*'
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: '만들 것'
+        type: choice
+        options: [both, windows, mac]
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22.23.5'
+  PYTHON_VERSION: '3.13'
+
+jobs:
+  plan:
+    name: Version and targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      windows: ${{ steps.plan.outputs.windows }}
+      mac: ${{ steps.plan.outputs.mac }}
+      release: ${{ steps.plan.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Check tag against app version
+        id: plan
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          # ui/package.json과 build.gradle.kts의 버전이 같아야 한다(package_windows.version()이 확인).
+          version="$(python3 -c 'import sys; sys.path.insert(0, "desktop/scripts"); import package_windows; print(package_windows.version())')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::버전 형식이 아니에요: $version"; exit 1; }
+          windows=false; mac=false; release=false
+          if [[ "$REF_TYPE" == "tag" ]]; then
+            case "$REF_NAME" in
+              "windows-v$version") windows=true ;;
+              "mac-v$version") mac=true ;;
+              *) echo "::error::태그($REF_NAME)가 앱 버전($version)과 맞지 않아요(windows-v$version 또는 mac-v$version)"; exit 1 ;;
+            esac
+            release=true
+          else
+            case "${PLATFORMS:-both}" in
+              both) windows=true; mac=true ;;
+              windows) windows=true ;;
+              mac) mac=true ;;
+            esac
+          fi
+          {
+            echo "version=$version"; echo "windows=$windows"; echo "mac=$mac"; echo "release=$release"
+          } >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Tests and staged backend
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/cache@v6
+        with:
+          key: desktop-downloads-linux-${{ hashFiles('desktop/scripts/fetch_codex.py') }}
+          path: desktop/build/download-cache
+      - name: Fetch pinned Codex for the real app-server test
+        run: python3 desktop/scripts/fetch_codex.py linux-x64
+      - name: JVM tests and staged libraries
+        run: ./gradlew -p desktop --no-daemon --stacktrace test stageLib
+      - name: UI tests and build
+        run: |
+          npm --prefix desktop/ui ci
+          npm --prefix desktop/ui test
+          npm --prefix desktop/ui run build
+      - name: Packaging script tests
+        run: python3 -m unittest discover -s desktop/scripts -p 'test_*.py'
+      - name: Electron + JVM smoke (headless)
+        run: npm --prefix desktop/ui run smoke
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-stage
+          path: |
+            desktop/build/stage/lib/
+            desktop/ui/dist/
+          retention-days: 3
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-test-reports
+          path: |
+            desktop/build/reports/
+            desktop/build/smoke/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  windows:
+    name: Windows ZIP
+    needs: [plan, test]
+    if: needs.plan.outputs.windows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-stage
+          path: desktop
+      - uses: actions/cache@v6
+        with:
+          key: desktop-downloads-windows-${{ hashFiles('desktop/scripts/package_windows.py', 'desktop/scripts/fetch_codex.py') }}
+          path: desktop/build/download-cache
+      - name: Build and verify the ZIP
+        env:
+          # 라이선스 안내(node_modules)와 아이콘 도구(resedit)만 쓴다. Electron은 package_windows.py가 고정 해시로 받는다.
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          npm --prefix desktop/ui ci
+          python3 desktop/scripts/package_windows.py
+          python3 desktop/scripts/verify_package.py "desktop/dist/gloss-windows-x64-v$VERSION.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows
+          path: |
+            desktop/dist/*.zip
+            desktop/dist/*.zip.sha256
+          retention-days: 14
+          if-no-files-found: error
+
+  mac:
+    name: Mac dmg (${{ matrix.arch }})
+    needs: [plan, test]
+    if: needs.plan.outputs.mac == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      # 비밀값이 없으면 ad-hoc 서명(공증 없음). 태그 릴리스는 GLOSS_MAC_ALLOW_UNSIGNED=true 변수가 있을 때만 무서명으로 낸다.
+      MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+      MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+      ALLOW_UNSIGNED: ${{ vars.GLOSS_MAC_ALLOW_UNSIGNED }}
+      IS_RELEASE: ${{ needs.plan.outputs.release }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-stage
+          path: desktop
+      - uses: actions/cache@v6
+        with:
+          key: desktop-downloads-mac-${{ matrix.arch }}-${{ hashFiles('desktop/scripts/package_mac.py', 'desktop/scripts/package_windows.py', 'desktop/scripts/fetch_codex.py') }}
+          path: desktop/build/download-cache
+      - name: Import the Developer ID certificate
+        id: signing
+        run: |
+          if [[ -z "$MAC_CERT_P12_BASE64" ]]; then
+            if [[ "$IS_RELEASE" == "true" && "$ALLOW_UNSIGNED" != "true" ]]; then
+              echo "::error::MAC_CERT_P12_BASE64가 없어요. 서명 없이 내려면 저장소 변수 GLOSS_MAC_ALLOW_UNSIGNED=true"
+              exit 1
+            fi
+            echo "::warning::Developer ID 인증서가 없어 ad-hoc 서명(공증 없음)으로 만들어요"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ -n "$APPLE_TEAM_ID" ]] || { echo "::error::APPLE_TEAM_ID가 필요해요"; exit 1; }
+          keychain="$RUNNER_TEMP/gloss-signing.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          umask 077
+          printf '%s' "$MAC_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -f pkcs12 -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          # 중간 인증서(Developer ID G2). 공개 인증서이고 codesign이 애플 루트까지 체인을 확인한다.
+          curl -fsSL -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain" || true
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity="$(security find-identity -v -p codesigning "$keychain" | awk -v team="($APPLE_TEAM_ID)" '/Developer ID Application/ && index($0, team) {print $2; exit}')"
+          [[ -n "$identity" ]] || { echo "::error::키체인에 팀 $APPLE_TEAM_ID의 Developer ID Application 인증서가 없어요"; exit 1; }
+          {
+            echo "MAC_SIGN_IDENTITY=$identity"
+            echo "MAC_KEYCHAIN=$keychain"
+          } >> "$GITHUB_ENV"
+          if [[ -n "$APPLE_API_KEY_P8_BASE64" ]]; then
+            printf '%s' "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+            echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
+          elif [[ -z "$APPLE_ID" || -z "$APPLE_APP_PASSWORD" ]]; then
+            echo "::error::공증 정보가 없어요(APPLE_API_KEY_* 또는 APPLE_ID·APPLE_APP_PASSWORD)"
+            exit 1
+          fi
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Build the app bundle and dmg
+        run: |
+          # 라이선스 안내(node_modules)와 아래 실행 점검용 Electron.
+          npm --prefix desktop/ui ci
+          python3 desktop/scripts/package_mac.py --arch "$ARCH"
+      - name: Verify the dmg (signature, notarization, backend start)
+        env:
+          SIGNED: ${{ steps.signing.outputs.signed }}
+        run: |
+          args=(--arch "$ARCH" --run)
+          if [[ "$SIGNED" == "true" ]]; then args+=(--signed --team "$APPLE_TEAM_ID"); fi
+          python3 desktop/scripts/verify_mac_package.py "${args[@]}" "desktop/dist/gloss-mac-$ARCH-v$VERSION.dmg"
+      - name: Electron smoke with the bundled JRE and libraries
+        run: |
+          resources="$PWD/desktop/build/mac-$ARCH/Gloss.app/Contents/Resources"
+          GLOSS_SMOKE_APP="$resources/app" GLOSS_DESKTOP_HOME="$resources" npm --prefix desktop/ui run smoke
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          if [[ -n "${MAC_KEYCHAIN:-}" ]]; then security delete-keychain "$MAC_KEYCHAIN" || true; fi
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/cert.p12"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-mac-${{ matrix.arch }}
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.dmg.sha256
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-mac-${{ matrix.arch }}-smoke
+          path: desktop/build/smoke/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  release:
+    name: Publish GitHub release (not Latest)
+    needs: [plan, windows, mac]
+    # 태그의 플랫폼 작업만 돌고 나머지는 건너뛴다(skipped). 실패·취소가 없을 때만 낸다.
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.release == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: desktop-release-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          shopt -s nullglob
+          case "$TAG" in
+            windows-v*) title="Gloss Windows $VERSION"; assets=(release-assets/gloss-windows-x64-v"$VERSION".zip release-assets/gloss-windows-x64-v"$VERSION".zip.sha256) ;;
+            mac-v*) title="Gloss Mac $VERSION"; assets=(release-assets/gloss-mac-{arm64,x64}-v"$VERSION".dmg release-assets/gloss-mac-{arm64,x64}-v"$VERSION".dmg.sha256) ;;
+            *) echo "::error::알 수 없는 태그 $TAG"; exit 1 ;;
+          esac
+          for f in "${assets[@]}"; do [[ -f "$f" ]] || { echo "::error::자산이 없어요: $f"; exit 1; }; done
+          (cd release-assets && for s in *.sha256; do sha256sum -c "$s"; done)
+          notes="desktop/releases/$TAG.md"
+          [[ -f "$notes" ]] || { echo "::error::릴리스 본문 $notes 가 없어요(태그 전에 커밋)"; exit 1; }
+          latest_before="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          if existing="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            [[ "$existing" == "true" ]] || { echo "::error::이미 공개된 릴리스는 바꾸지 않아요: $TAG"; exit 1; }
+          else
+            gh release create "$TAG" --verify-tag --draft --latest=false --title "$title" --notes-file "$notes"
+          fi
+          gh release upload "$TAG" "${assets[@]}" --clobber
+          # 안드로이드 앱이 보는 releases/latest(v<버전>)를 지킨다.
+          gh release edit "$TAG" --draft=false --latest=false
+          latest_after="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          if [[ "$latest_before" != "$latest_after" ]]; then
+            echo "::error::Latest가 $latest_before → $latest_after 로 바뀌었어요. GitHub에서 안드로이드 릴리스를 다시 Latest로 지정해 주세요."
+            exit 1
+          fi
+          echo "릴리스: https://github.com/$GH_REPO/releases/tag/$TAG (Latest 그대로: $latest_after)"
