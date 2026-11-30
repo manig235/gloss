@@ -7,7 +7,7 @@ plugins {
 
 group = "io.github.manig235.gloss"
 // UI(desktop/ui/package.json)와 같은 버전. 배포 태그는 windows-v{버전}/mac-v{버전}.
-version = "0.1.0"
+version = "0.1.1"
 
 // 안드로이드 앱(../app)의 플랫폼 독립 코드를 그대로 컴파일한다. 여기 넣은 파일에 android.* 의존이 생기면 PC 빌드가 깨지니
 // 안드로이드 쪽을 따로 떼어 낸다(예: GraphAndroid.kt, CodexAndroid.kt, DictionaryAndroid.kt, AndroidPrefs.kt).
