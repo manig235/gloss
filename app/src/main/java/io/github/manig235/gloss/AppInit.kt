@@ -17,5 +17,6 @@ object AppInit {
         io.github.manig235.gloss.update.UpdateScheduler.apply(app) // 하루 한 번 새 버전 확인(update/)
         io.github.manig235.gloss.review.DailyReminder.schedule(app) // 하루 한 번 알림 예약(review/)
         Thread({ runCatching { Graph.books.failInterrupted() } }, "books-init").start() // 받다가 끊긴 책은 실패로(books/)
+        io.github.manig235.gloss.books.bible.Bible.init() // 성경(BSB) 출처 등록(books/bible/)
     }
 }

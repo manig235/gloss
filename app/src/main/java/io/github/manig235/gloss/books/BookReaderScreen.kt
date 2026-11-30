@@ -120,6 +120,7 @@ private fun BookBody(
     val decor = ReaderStyle.decor()
     val colors = DesignSystemTheme.colors
     val typo = DesignSystemTheme.typography
+    val decorate = remember(b.book.source) { BookSources.of(b.book.source).decorate }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -138,7 +139,8 @@ private fun BookBody(
         }
         items(data.paragraphs, key = { it.index }, contentType = { "p" }) { p ->
             val head = b.heads[p.index]
-            ReaderParagraphItem(p, popup, actions, onRetry, readingIndex, style, decor, top = head?.let { h -> { ChapterHeadView(h) } })
+            ReaderParagraphItem(p, popup, actions, onRetry, readingIndex, style, decor, top = head?.let { h -> { ChapterHeadView(h) } },
+                decoration = decorate?.invoke(p))
         }
         if (data.paragraphs.isEmpty()) {
             item(key = "empty") {

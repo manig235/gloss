@@ -295,6 +295,7 @@ internal fun ReaderParagraphItem(
     style: androidx.compose.ui.text.TextStyle,
     decor: ReaderDecor,
     top: (@Composable () -> Unit)? = null,
+    decoration: ParagraphDecoration? = null,
 ) {
     val readingColor = DesignSystemTheme.colors.surfaceBrandSubtle
     Column(Modifier.widthIn(max = ReaderStyle.maxWidth).fillMaxWidth().padding(horizontal = ReaderStyle.sideMargin)) {
@@ -315,6 +316,7 @@ internal fun ReaderParagraphItem(
             style = if (p.heading) style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) else style,
             decor = decor,
             actions = actions,
+            decoration = decoration,
         )
     }
 }

@@ -290,7 +290,7 @@ class BookReaderContent(
             val single = part != null && (partSizes[part.id] ?: 0) <= 1
             heads[s.firstOrd] = ChapterHead(
                 partTitle = if (firstInPart) part!!.title else null,
-                chapterTitle = if (single) null else ch.title,
+                chapterTitle = if (single) null else adapter.chapterTitle(b, ch),
             )
         }
         val cur = if (mode == ReadMode.CHAPTER) chapters.firstOrNull { it.index == current }
@@ -314,7 +314,7 @@ class BookReaderContent(
     private fun labelOf(ch: BookChapter): String {
         val part = ch.partId?.let { parts[it] }
         return when {
-            part == null -> ch.title
+            part == null -> book?.let { BookSources.of(it.source).chapterTitle(it, ch) } ?: ch.title
             (partSizes[part.id] ?: 0) <= 1 -> part.title
             else -> "${part.title} · ${ch.title}"
         }
@@ -344,7 +344,7 @@ class BookReaderContent(
         if (resumed) AnalysisQueue.want(owner, listOf(AnalysisQueue.Task(row.doc, row.local, row.text)) + lastTasks)
     }
 
-    override fun origin(row: ReaderRow): CardOrigin {
+    override fun origin(row: ReaderRow, offset: Int): CardOrigin {
         val b = book ?: return CardOrigin(null, null, null)
         val adapter = BookSources.of(b.source)
         val (ch, part, size) = synchronized(lock) {
@@ -354,7 +354,7 @@ class BookReaderContent(
         }
         val src = ch?.let {
             adapter.cardSource(b, it, part, size, row.ord - it.firstOrd,
-                BookParagraph(row.doc.id, row.local, if (row.heading) ParagraphKind.HEADING else ParagraphKind.BODY, row.text, row.state, row.extra))
+                BookParagraph(row.doc.id, row.local, if (row.heading) ParagraphKind.HEADING else ParagraphKind.BODY, row.text, row.state, row.extra), offset)
         }
         return CardOrigin(articleId = null, title = b.title, url = adapter.pageUrl(b), source = src)
     }

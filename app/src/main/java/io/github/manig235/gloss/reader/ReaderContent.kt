@@ -64,7 +64,8 @@ interface ReaderContent {
     /** 분석 실패 문단 다시 시도. */
     suspend fun retry(row: ReaderRow)
 
-    fun origin(row: ReaderRow): CardOrigin
+    /** 카드 출처. [offset]은 누른 단어의 문단 안 글자 위치. */
+    fun origin(row: ReaderRow, offset: Int = 0): CardOrigin
 
     /** 이미 있는 카드가 이 문서에서 저장된 것인가(다른 문서에서 저장한 단어를 다시 누르면 "다시 만남"). */
     fun isSameOrigin(card: Card): Boolean

@@ -41,6 +41,8 @@ data class ParagraphUi(
     val markers: List<Span>,
     /** 소제목(굵게, 미리 분석 안 함). */
     val heading: Boolean = false,
+    /** 출처별 덧붙임(ReaderRow.extra 그대로, 성경: 절 위치 JSON). */
+    val extra: String? = null,
 )
 
 /** 문단 안 문장 하나. storedIndex는 DB sentences 행 번호(분석 전이면 null, 간이 분리 결과). */
@@ -196,7 +198,7 @@ class ReaderViewModel(val content: ReaderContent) : ViewModel() {
                     pAnns.none { Span(it.start, it.end).overlaps(s.span) } &&
                     deck.none { it.overlaps(s.span) }
             }.map { it.span }
-            val ui = ParagraphUi(p.ord, p.text, p.state, tokens, deck, markers, p.heading)
+            val ui = ParagraphUi(p.ord, p.text, p.state, tokens, deck, markers, p.heading, p.extra)
             val old = prev?.paragraph(p.ord)
             outParas += if (old == ui) old else ui
         }
@@ -403,7 +405,7 @@ class ReaderViewModel(val content: ReaderContent) : ViewModel() {
 
     private suspend fun saveCard(key: Long, info: WordInfo, paragraphIndex: Int, span: Span, sentence: Span, wasDeck: Boolean) {
         val row = rowOf(paragraphIndex) ?: return
-        val origin = content.origin(row)
+        val origin = content.origin(row, span.start)
         val text = paragraphText(paragraphIndex)
         val (sentText, aStart, aEnd) = ReaderText.cardSpan(text, sentence.start, sentence.end, span.start, span.end)
         val card = Card(

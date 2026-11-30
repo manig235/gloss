@@ -13,10 +13,12 @@ object Routes {
     const val SETTINGS = "settings"           // 설정(settings/)
     const val BOOK = "book?slug={slug}"       // 책 상세·목차(books/)
     const val BOOK_READ = "bookread?slug={slug}&chapter={chapter}&para={para}" // 책 읽기(books/, reader/ 재사용)
-    const val BIBLE = "bible"                 // 성경 입구(books/bible/, 지금은 준비 중 화면)
+    const val BIBLE = "bible"                 // 성경 첫 화면: 구약/신약 권 격자(books/bible/)
+    const val BIBLE_BOOK = "bible/{code}"     // 성경 권 하나의 장 격자(books/bible/)
 
     fun load(url: String) = "load?url=${Uri.encode(url)}"
     fun reader(articleId: Long) = "reader/$articleId"
+    fun bibleBook(code: String) = "bible/$code"
     fun book(slug: String) = "book?slug=${Uri.encode(slug)}"
     /** chapter·paragraph가 null이면 읽던 위치에서 연다. */
     fun bookRead(slug: String, chapter: Int? = null, paragraph: Int? = null) =

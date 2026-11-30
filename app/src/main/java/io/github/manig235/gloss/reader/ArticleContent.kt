@@ -46,7 +46,7 @@ class ArticleContent(private val articleId: Long) : ReaderContent {
         AnalysisQueue.start(doc)
     }
 
-    override fun origin(row: ReaderRow): CardOrigin = CardOrigin(articleId, article?.title, article?.url)
+    override fun origin(row: ReaderRow, offset: Int): CardOrigin = CardOrigin(articleId, article?.title, article?.url)
 
     override fun isSameOrigin(card: Card): Boolean = card.source == null && card.articleId == articleId
 

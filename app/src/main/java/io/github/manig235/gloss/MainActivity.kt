@@ -15,7 +15,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.wanted.android.wanted.design.theme.DesignSystemTheme
-import io.github.manig235.gloss.books.BiblePlaceholderScreen
+import io.github.manig235.gloss.books.bible.BibleBookScreen
+import io.github.manig235.gloss.books.bible.BibleHomeScreen
+import io.github.manig235.gloss.books.bible.BibleText
 import io.github.manig235.gloss.books.BookDetailScreen
 import io.github.manig235.gloss.books.BookReaderScreen
 import io.github.manig235.gloss.home.HomeScreen
@@ -136,10 +138,31 @@ private fun GlossNavHost(nav: NavHostController) {
                 chapter = args?.getInt("chapter")?.takeIf { it >= 0 },
                 paragraph = args?.getInt("para")?.takeIf { it >= 0 },
                 onBack = { nav.popBackStack() },
-                onToc = { slug -> nav.navigate(Routes.book(slug)) { launchSingleTop = true } },
+                onToc = { slug ->
+                    // 성경은 권의 장 격자, 소설은 책 상세(목차).
+                    if (slug.startsWith(BibleText.SLUG_PREFIX)) {
+                        // 읽기 화면을 닫고 장 격자로(뒤에 남은 읽기 화면이 다시 보일 때 읽던 위치를 덮어쓰지 않게).
+                        nav.navigate(Routes.bibleBook(slug.removePrefix(BibleText.SLUG_PREFIX))) {
+                            popUpTo(Routes.BOOK_READ) { inclusive = true }
+                        }
+                    } else nav.navigate(Routes.book(slug)) { launchSingleTop = true }
+                },
             )
         }
-        composable(Routes.BIBLE) { BiblePlaceholderScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.BIBLE) {
+            BibleHomeScreen(
+                onBack = { nav.popBackStack() },
+                onOpenBook = { code -> nav.navigate(Routes.bibleBook(code)) },
+                onContinue = { slug -> nav.navigate(Routes.bookRead(slug)) },
+            )
+        }
+        composable(Routes.BIBLE_BOOK, arguments = listOf(navArgument("code") { type = NavType.StringType })) { entry ->
+            BibleBookScreen(
+                code = entry.arguments?.getString("code").orEmpty(),
+                onBack = { nav.popBackStack() },
+                onRead = { slug, chapter -> nav.navigate(Routes.bookRead(slug, chapter)) },
+            )
+        }
         composable(Routes.SETTINGS) { SettingsScreen(onBack = { nav.popBackStack() }, onVocab = { nav.navigate(Routes.VOCAB) }) }
     }
 }

@@ -66,9 +66,12 @@ private fun loadBooksHome(): BooksHomeState {
     val store = Graph.books
     val bySlug = store.all().associateBy { it.slug }
     val shelf = BookCatalog.launch.map { ShelfItem(it, bySlug[it.path]) }
-    // 이어 읽기: 마지막에 연 소설(성경은 성경 화면에서 따로).
-    val recent = store.recentlyOpened(5).firstOrNull { it.source == StandardEbooksSource.SOURCE && it.state != BookState.FAILED }
+    // 이어 읽기: 마지막에 연 책(소설·성경).
+    val recent = store.recentlyOpened(5).firstOrNull { it.state != BookState.FAILED }
     val cont = recent?.let { b ->
+        // 성경: "Genesis 창세기" + "3장"(시편은 "23편").
+        val bb = io.github.manig235.gloss.books.bible.Bible.index().bySlug(b.slug)
+        if (bb != null) return@let ContinueItem(b, "${b.posChapter + 1}${bb.chapterWord}")
         val ch = store.chapters(b.id).firstOrNull { it.index == b.posChapter }
         val part = ch?.partId?.let { pid -> store.parts(b.id).firstOrNull { it.id == pid } }
         ContinueItem(b, listOfNotNull(part?.title, ch?.title?.takeIf { part == null || it != part.title }).joinToString(" · ").ifBlank { null })
@@ -225,7 +228,7 @@ private fun ShelfRow(s: ShelfItem, onClick: () -> Unit, onDownload: (() -> Unit)
     }
 }
 
-/** 성경 입구. 성경 화면(books/bible/)이 붙기 전까지는 준비 중 화면으로 간다. */
+/** 성경 입구(books/bible/ 성경 첫 화면으로). */
 @Composable
 private fun BibleEntry(modifier: Modifier, onClick: () -> Unit) {
     val colors = DesignSystemTheme.colors

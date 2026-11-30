@@ -43,6 +43,17 @@ data class ReaderDecor(
     val marker: Color,
 )
 
+/**
+ * 문단 글자 위치는 그대로 두고 덧입히는 꾸밈(성경 절 번호·시 들여쓰기 등). [text]는 문단 글과 **길이가 같아야** 한다 —
+ * 누른 위치·밑줄·해설 범위가 모두 문단 글자 위치를 쓰기 때문. 글자를 끼워 넣지 말고 스타일(자간·들여쓰기)로 자리를 내고
+ * [draw]로 그 자리에 그린다. 글자를 한 글자씩 바꾸는 것은 된다(시 줄바꿈 → 공백 + 줄마다 문단 스타일).
+ */
+@Immutable
+class ParagraphDecoration(
+    val text: androidx.compose.ui.text.AnnotatedString,
+    val draw: DrawScope.(TextLayoutResult) -> Unit = {},
+)
+
 /** 문단에서 일어난 동작을 화면으로 올린다. y는 누른 줄 아래쪽의 화면(root) 좌표. */
 interface ParagraphActions {
     fun onWord(paragraph: Int, span: Span, bottomY: Float)
@@ -65,6 +76,7 @@ fun ReaderParagraph(
     decor: ReaderDecor,
     actions: ParagraphActions,
     modifier: Modifier = Modifier,
+    decoration: ParagraphDecoration? = null,
 ) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var drag by remember { mutableStateOf<Span?>(null) }
@@ -76,8 +88,10 @@ fun ReaderParagraph(
     val fontPx = with(density) { style.fontSize.toPx() }
     val px = { dp: Float -> dp * density.density }
 
+    val text = decoration?.text?.takeIf { it.length == para.text.length } ?: remember(para.text) { androidx.compose.ui.text.AnnotatedString(para.text) }
+    val shown = text.text
     BasicText(
-        text = para.text,
+        text = text,
         style = style,
         onTextLayout = { layout = it },
         modifier = modifier
@@ -85,7 +99,8 @@ fun ReaderParagraph(
             .onGloballyPositioned { holder.coords = it }
             .drawBehind {
                 val l = layout ?: return@drawBehind
-                if (l.layoutInput.text.text != para.text) return@drawBehind
+                if (l.layoutInput.text.text != shown) return@drawBehind
+                decoration?.draw?.invoke(this, l)
                 highlight?.let {
                     drawSpanBoxes(l, it, if (highlightIsSentence) decor.sentenceHighlight else decor.highlight, fontPx, px(4f), px(3f))
                 }
@@ -101,7 +116,7 @@ fun ReaderParagraph(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val l = layout ?: return@awaitEachGesture
                     val p = current
-                    if (l.layoutInput.text.text != p.text) return@awaitEachGesture
+                    if (l.layoutInput.text.length != p.text.length) return@awaitEachGesture
                     val slop = viewConfiguration.touchSlop
                     // 0 = 취소(스크롤 등), 1 = 짧게 누름, null = 길게 누름
                     val result: Int? = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
