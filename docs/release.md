@@ -26,7 +26,7 @@ PC 앱은 시작할 때·6시간마다 자기 OS 태그의 정확한 자산(`glo
 
 ### Mac 서명 준비(한 번)
 
-Apple Developer Program(안드로이드와 별개, 연 129,000원/US$99) 계정의 **Account Holder**만 Developer ID 인증서를 만들 수 있다.
+Apple Developer Program 계정(spec: 이미 있는 같은 계정)의 **Account Holder**만 Developer ID 인증서를 만들 수 있다.
 
 1. 인증서 요청(CSR)·키 만들기 — Mac 없이 이 PC에서:
    ```bash
