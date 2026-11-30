@@ -46,8 +46,8 @@ android {
         applicationId = "io.github.manig235.gloss"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.2.1"
         // 병렬 개발 중 같은 폰에 여러 사본을 나란히 설치하려고 -Pgloss.idSuffix=reader 처럼 접미사를 붙인다.
         val idSuffix = (findProperty("gloss.idSuffix") as String?).orEmpty()
         if (idSuffix.isNotEmpty()) applicationIdSuffix = ".$idSuffix"
