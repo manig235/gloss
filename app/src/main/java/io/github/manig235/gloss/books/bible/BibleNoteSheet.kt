@@ -34,7 +34,6 @@ import com.wanted.android.wanted.design.presentation.modal.bottomsheet.WantedBot
 import com.wanted.android.wanted.design.presentation.modal.bottomsheet.WantedModalBottomSheet
 import com.wanted.android.wanted.design.theme.DesignSystemTheme
 import io.github.manig235.gloss.Graph
-import io.github.manig235.gloss.app
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -63,7 +62,7 @@ class BibleNotesController internal constructor(
     suspend fun ensure(chapter: Int) {
         if (!loading.add(chapter)) return
         val notes = try {
-            withContext(Dispatchers.IO) { BibleNotes.load(Graph.app, book.id, chapter) }
+            withContext(Dispatchers.IO) { BibleNotes.load(book.id, chapter) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             loading.remove(chapter)  // 문단이 화면에서 빠져 취소되면 다음에 다시
             throw e
@@ -84,7 +83,7 @@ class BibleNotesController internal constructor(
             val target = withContext(Dispatchers.IO) {
                 val bb = Bible.index().book(ref.book) ?: return@withContext null
                 Bible.openBook(bb)
-                val para = ref.verse?.let { v -> BibleNotes.paragraphForVerse(Bible.loadChapter(Graph.app, bb.id, ref.chapter), v) }
+                val para = ref.verse?.let { v -> BibleNotes.paragraphForVerse(Bible.loadChapter(bb.id, ref.chapter), v) }
                 Triple(bb.slug, ref.chapter - 1, para)
             } ?: return@launch
             navigate(target.first, target.second, target.third)

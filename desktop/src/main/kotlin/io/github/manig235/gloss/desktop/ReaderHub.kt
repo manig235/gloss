@@ -1,5 +1,7 @@
 package io.github.manig235.gloss.desktop
 
+import io.github.manig235.gloss.books.BookReaderContent
+import io.github.manig235.gloss.books.BookUi
 import io.github.manig235.gloss.data.WordInfo
 import io.github.manig235.gloss.dict.DictEntry
 import io.github.manig235.gloss.dict.Dictionary
@@ -18,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,7 +30,7 @@ import java.util.UUID
  * 열린 읽기 화면들. 화면 하나 = 안드로이드와 같은 [ReaderSession] 하나(단일 스레드 [main] 디스패처 위).
  * 상태가 바뀌면 [emit]으로 UI에 보낸다: "reader.ui"(본문·분석 상태, 바뀔 때만)와 "reader.popup"(팝업·문장 해설).
  *
- * 책 담당은 [open]에 BookReaderContent를 넘기면 된다(본문 모양·팝업·저장은 그대로).
+ * 책은 [open]에 BookReaderContent를 넘긴다(DesktopBooks). reader.ui에 "book"(BookUi)이 더 실리고, "reader.scroll"로 스크롤 요청이 간다.
  */
 class ReaderHub(private val main: CoroutineDispatcher, private val emit: (String, JSONObject) -> Unit) {
 
@@ -58,13 +61,24 @@ class ReaderHub(private val main: CoroutineDispatcher, private val emit: (String
                 if (text != last) { last = text; emit("reader.popup", msg) }
             }
         }
+        // 책: 모드 전환·장 이동·처음 열기 때 "이 문단을 맨 위로"(seq가 바뀌면 새 요청).
+        if (content is BookReaderContent) scope.launch {
+            content.scroll.filterNotNull().collect { r -> emit("reader.scroll", JSONObject().put("id", id).put("ord", r.ord).put("seq", r.seq)) }
+        }
         return id
+    }
+
+    /** 열린 읽기 화면의 내용(책: 모드·장 이동)에 세션 스레드에서 [f]를 돌린다. */
+    fun onContent(id: String, f: (ReaderContent) -> Unit) {
+        val o = synchronized(this) { open[id] } ?: throw IllegalArgumentException("닫힌 읽기 화면이에요")
+        o.scope.launch { f(o.session.content) }
     }
 
     @Synchronized
     fun close(id: String) {
         val o = open.remove(id) ?: return
         o.session.content.pause()
+        (o.session.content as? BookReaderContent)?.close()
         o.scope.cancel()
     }
 
@@ -101,10 +115,11 @@ class ReaderHub(private val main: CoroutineDispatcher, private val emit: (String
     private fun encodeUi(ui: ReaderUi): JSONObject = JSONObject()
         .put("head", JSONObject().put("title", ui.head.title).put("sourceName", ui.head.sourceName).put("meta", ui.head.meta ?: JSONObject.NULL))
         .put("article", ui.article?.let { JSONObject().put("id", it.id).put("url", it.url).put("title", it.title) } ?: JSONObject.NULL)
+        .put("book", (ui.extra as? BookUi)?.let(DesktopBooks::encodeUi) ?: JSONObject.NULL)
         .put("paragraphs", JSONArray(ui.paragraphs.map { p ->
             JSONObject().put("index", p.index).put("text", p.text).put("state", p.state.name).put("heading", p.heading)
                 .put("tokens", JSONArray().apply { p.tokens.forEach { put(it.start); put(it.end) } })
-                .put("deck", spans(p.deckSpans)).put("markers", spans(p.markers))
+                .put("deck", spans(p.deckSpans)).put("markers", spans(p.markers)).put("extra", p.extra ?: JSONObject.NULL)
         }))
 
     private fun encodePopup(p: Popup, explain: Map<Pair<Int, Span>, ExplainState>, ui: ReaderUi?): JSONObject {

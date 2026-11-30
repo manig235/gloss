@@ -36,7 +36,7 @@ import java.util.concurrent.Executors
  *
  * 다른 담당이 붙일 곳(desktop/HANDOFF.md):
  * - 기사: [addArticle](Readability 결과 저장) — 셸의 앱 안 브라우저 창이 "articles.add"로 보낸다. 매체·RSS는 sources/ 공유 코드.
- * - 책: [readers]에 BookReaderContent를 넘겨 여는 "books.*" 동작.
+ * - 책: "books.*"·"bible.*"는 [DesktopBooks](읽기는 [readers]에 BookReaderContent).
  */
 class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : AutoCloseable {
     /** 읽기 세션·상태 알림이 도는 단일 스레드(안드로이드 메인 스레드 자리). */
@@ -51,6 +51,7 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
     lateinit var analyzer: SwitchingAnalyzer
         private set
     val readers = ReaderHub(main) { name, data -> event(name, data) }
+    private val books = DesktopBooks(paths, readers) { name, data -> event(name, data) }
     private val review = DesktopReview()
 
     fun start() {
@@ -62,6 +63,7 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
         auth.refresh()
         // 사전(폰 안 사전과 같은 자료)은 클래스패스에서 미리 읽는다.
         Thread({ Dictionary.warmUp { name -> Controller::class.java.classLoader.getResourceAsStream(name) } }, "dict-warmup").apply { isDaemon = true }.start()
+        books.start(scope)
         scope.launch {
             var wasLoggedIn: Boolean? = null
             combine(auth.state, settings.version, db.cardsVersion, db.articlesVersion, CodexRuntime.status) { a, _, _, _, _ -> a }.conflate().collect { a ->
@@ -115,7 +117,11 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
         "review.hint" -> review.hint()
         "review.submit" -> review.submit(c.optString("typed"), c.optBoolean("giveUp"))
         "review.next" -> review.next()
-        else -> if (action.startsWith("reader.")) readers.command(action, c) else throw IllegalArgumentException("지원하지 않는 요청이에요")
+        else -> when {
+            action.startsWith("reader.") -> readers.command(action, c)
+            action.startsWith("books.") || action.startsWith("bible.") -> books.command(action, c)
+            else -> throw IllegalArgumentException("지원하지 않는 요청이에요")
+        }
     }
 
     // ── 상태 ───────────────────────────────────────────────
@@ -134,7 +140,7 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
                 is DesktopAuth.State.Error -> JSONObject().put("state", "error").put("message", a.message)
             })
             .put("settings", JSONObject().put("model", settings.model ?: JSONObject.NULL).put("homeTab", settings.homeTab)
-                .put("onboardingDone", settings.onboardingDone).put("skipTopN", settings.skipTopN))
+                .put("onboardingDone", settings.onboardingDone).put("skipTopN", settings.skipTopN).put("showBibleNotes", settings.showBibleNotes))
             .put("counts", JSONObject().put("due", Graph.vocab.dueCount()).put("vocab", Graph.vocab.count()))
     }
 
@@ -148,6 +154,7 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
         if (s.has("model")) settings.model = (s.opt("model") as? String)?.takeIf { it.isNotBlank() && it.length <= 200 }
         if (s.has("homeTab")) settings.homeTab = s.getInt("homeTab").coerceIn(0, 1)
         if (s.has("onboardingDone")) settings.onboardingDone = s.getBoolean("onboardingDone")
+        if (s.has("showBibleNotes")) settings.showBibleNotes = s.getBoolean("showBibleNotes")
     }
 
     private fun home(): JSONObject = JSONObject()
@@ -197,6 +204,7 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
         .put("sentence", c.sentence).put("answerStart", c.answerStart).put("answerEnd", c.answerEnd)
         .put("form", c.formLabel() ?: JSONObject.NULL)
         .put("source", c.sourceLabel ?: JSONObject.NULL).put("url", c.articleUrl ?: JSONObject.NULL)
+        .put("book", DesktopBooks.cardSource(c) ?: JSONObject.NULL)
         .put("createdAt", c.createdAt).put("due", c.due).put("dueText", DueFormat.relative(c.due, now)).put("isDue", c.due <= now)
         .put("state", c.state.name).put("reps", c.reps)
 

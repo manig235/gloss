@@ -3,6 +3,7 @@ import {Button, SegmentedControl, SegmentedControlItem, SectionMessage, Loading}
 import {IconChevronRight} from '@montage-ui/icon';
 import {call, errorText, type AppState, type ArticleSummary} from './api';
 import type {Route} from './App';
+import {BooksTab} from './Books';
 
 type HomeData = {due: number; vocab: number; articles: ArticleSummary[]};
 
@@ -71,10 +72,6 @@ export function Home({state, go}: {state: AppState; go: (r: Route) => void}) {
           </li>}
         </ul>
       </section>
-    </> : <section className="home-section">
-      {/* 책 담당: 이어 읽기 카드 → 소설 서재 → 성경(안드로이드 books/BooksHome.kt) 자리. */}
-      <h2>책</h2>
-      <div className="placeholder-card"><p>소설(Standard Ebooks)과 성경(BSB)은 다음 업데이트에서 PC에도 열려요.</p></div>
-    </section>}
+    </> : <BooksTab go={go}/>}
   </div>;
 }

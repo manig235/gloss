@@ -1,0 +1,92 @@
+/* 책 화면(Books.tsx·BookReader.tsx·Reader의 책 부분). 색은 styles.css의 토큰 변수만. */
+
+:root{--serif-ko:Charter,'Iowan Old Style','Noto Serif','Source Serif Pro',Georgia,'Times New Roman','Pretendard Variable',serif}
+/* 홈 [책] 탭 */
+.books-tab .section-sub{font-size:13px;color:var(--fg2);margin:-6px 0 14px}
+.continue-card{width:100%;display:flex;align-items:center;gap:12px;border:0;border-radius:20px;background:var(--surface-brand);padding:18px 16px 18px 20px;margin-bottom:28px;cursor:pointer;text-align:left;color:inherit}
+.continue-card:hover{filter:brightness(.985)}
+.continue-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.continue-label{font-size:13px;font-weight:700;color:var(--brand)}
+.continue-title{font-family:var(--serif-ko);font-size:21px;font-weight:700;line-height:1.3}
+.continue-sub{font-size:13px;color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.continue-chevron{color:var(--brand);flex-shrink:0}
+.shelf-sub{font-size:13px;font-weight:700;color:var(--fg3);margin:14px 0 4px}
+.shelf{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.shelf-row{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding-right:6px}
+.shelf-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:5px;border:0;background:none;padding:13px 6px;cursor:pointer;text-align:left;color:inherit}
+.shelf-main:hover .shelf-title{color:var(--brand)}
+.shelf-title{font-family:var(--serif-ko);font-size:17px;font-weight:600;line-height:1.35}
+.shelf-meta,.book-meta{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--fg2);min-width:0}
+.shelf-meta>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.failed{color:var(--negative)}
+.bible-entry{width:100%;display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:16px;background:var(--bg);padding:18px;cursor:pointer;text-align:left;color:inherit}
+.bible-entry:hover{background:var(--bg2)}
+.bible-entry-icon{color:var(--brand);flex-shrink:0}
+.bible-entry-text{flex:1;display:flex;flex-direction:column;gap:2px}
+.bible-entry-text strong{font-size:16px}
+.bible-entry-text span{font-size:13px;color:var(--fg2)}
+
+/* 책 상세·성경 화면 */
+.back-row{display:flex;align-items:center;gap:6px;margin:-14px 0 14px -10px}
+.back-title{font-size:16px;font-weight:700}
+.book-title{font-family:var(--serif-ko);font-size:30px;line-height:1.25;font-weight:700;letter-spacing:-.2px;margin-bottom:8px}
+.book-actions{display:flex;gap:8px;margin-top:22px;flex-wrap:wrap}
+.book-note{margin-top:8px}
+.toc{margin-top:32px}
+.toc h2{font-size:17px;font-weight:700;margin-bottom:6px}
+.toc-list{list-style:none;margin:0;padding:0}
+.toc-row{width:100%;display:flex;align-items:center;gap:10px;border:0;border-bottom:1px solid var(--line);background:none;padding:13px 6px;cursor:pointer;text-align:left;color:var(--fg)}
+.toc-row:hover:not(:disabled){background:var(--bg2)}
+.toc-row:disabled{cursor:default;color:var(--fg4)}
+.toc-row.indent{padding-left:26px}
+.toc-row.part .toc-title{font-weight:700}
+.toc-title{flex:1;font-family:var(--serif-ko);font-size:16px;line-height:1.4}
+.toc-sub{font-size:12px;color:var(--fg3)}
+.bible-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.bible-cell{display:flex;flex-direction:column;justify-content:center;gap:3px;min-height:74px;border:0;border-radius:14px;background:var(--surface);padding:10px 12px;cursor:pointer;text-align:left;color:var(--fg)}
+.bible-cell:hover{filter:brightness(.97)}
+.bible-cell.started{background:var(--surface-brand)}
+.bible-cell-en{font-family:var(--serif-ko);font-size:15px;font-weight:600;line-height:1.2}
+.bible-cell-ko{display:flex;gap:4px;font-size:12px;color:var(--fg2)}
+.bible-cell-ko strong{color:var(--brand)}
+.bible-attr{font-size:11.5px;line-height:1.6;color:var(--fg4);margin-top:24px}
+.chapter-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:8px;margin-top:20px}
+.chapter-cell{aspect-ratio:1;border:0;border-radius:12px;background:var(--surface);font-size:16px;font-weight:700;color:var(--fg);cursor:pointer}
+.chapter-cell:hover{filter:brightness(.96)}
+.chapter-cell.read{background:var(--surface-brand);color:var(--brand);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 25%,transparent)}
+.chapter-cell.current{background:var(--semantic-surface-brand-primary, var(--brand));color:var(--semantic-static-white)}
+
+/* 읽기 화면(책) */
+.book-header{margin-bottom:8px}
+.book-header-title{font-size:14px;font-weight:700;color:var(--brand)}
+.book-header-author{font-size:13px;color:var(--fg3);margin-top:2px}
+.book-header-attr{font-size:11.5px;color:var(--fg4);margin-top:6px}
+.chapter-head{padding:28px 0 14px}
+.chapter-head-part{font-family:var(--serif-ko);font-size:30px;line-height:1.3;font-weight:700;margin-bottom:14px}
+.chapter-head-part:last-child{margin-bottom:4px}
+.chapter-head-title{font-family:var(--serif-ko);font-size:22px;line-height:1.35;font-weight:650}
+.book-wait{display:flex;align-items:center;justify-content:center;gap:8px;padding:36px 0;font-size:14px;color:var(--fg3)}
+.book-end{margin-top:36px}
+.book-end hr{border:0;border-top:1px solid var(--line);margin:0 0 20px}
+.book-end p{font-size:14px;color:var(--fg4);margin-top:16px}
+.book-nav{display:flex;gap:8px}
+.book-nav>*{flex:1}
+.reader-heading.lvl-0,.reader-heading.lvl-3{text-align:center;font-size:14px;letter-spacing:1.5px;color:var(--fg2);font-weight:600}
+.reader-heading.lvl-2{font-size:17px;font-style:italic;font-weight:600}
+.reader-article.book .reader-heading{margin:22px 0 10px}
+/* 성경 문단: 절 번호(작은 위첨자)·각주 표시(a, b…)는 글자 사이에 끼울 뿐 글자 위치는 그대로. */
+.reader-paragraph.bible{margin-bottom:18px}
+.verse-num{font-family:'Pretendard Variable',system-ui,sans-serif;font-size:11px;font-weight:600;color:var(--fg3);vertical-align:.55em;line-height:0;margin:0 3px 0 1px;user-select:none}
+.note-mark{font-family:'Pretendard Variable',system-ui,sans-serif;font-size:10.5px;font-weight:700;color:var(--brand);background:none;border:0;padding:0 2px;margin:0 1px 0 0;vertical-align:.65em;line-height:0;cursor:pointer}
+.note-mark:hover{text-decoration:underline}
+.reader-paragraph.kind-q,.reader-paragraph.kind-li{margin-bottom:16px}
+.poem-line{display:block;padding-left:40px;text-indent:-40px}
+.poem-line.indent-2{text-indent:-18px}
+.poem-line.indent-3{text-align:right;padding-left:0;text-indent:0}
+.reader-paragraph.kind-d{font-style:italic;color:var(--fg2)}
+.reader-paragraph.kind-pc{text-align:center}
+.note-panel .note-title{font-size:18px;font-weight:700;padding-right:36px;margin-bottom:12px}
+.note-body{font-size:15px;line-height:1.75;color:var(--fg2)}
+.note-body em{font-family:var(--serif);font-size:16px}
+.note-verse{font-size:11px;font-weight:600;color:var(--fg3);margin-right:2px}
+.note-ref{font-size:15px;font-weight:600}

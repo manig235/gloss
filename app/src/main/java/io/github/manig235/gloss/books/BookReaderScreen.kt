@@ -120,7 +120,7 @@ private fun BookBody(
     val decor = ReaderStyle.decor()
     val colors = DesignSystemTheme.colors
     val typo = DesignSystemTheme.typography
-    val decorate = remember(b.book.source) { BookSources.of(b.book.source).decorate }
+    val decorate = remember(b.book.source) { BookDecorations.of(b.book.source) }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),

@@ -48,3 +48,21 @@ test('업데이트: 이 OS 태그의 업로드된 정확한 자산만', () => {
   assert.equal(channel('linux', 'x64'), null);
   assert.ok(newer('0.10.0', '0.9.9'));
 });
+
+test('책 요청: slug·권 코드·모드 모양', () => {
+  const rid = '123e4567-e89b-12d3-a456-426614174000';
+  assert.ok(validCall('books.open', {slug: 'a-a-milne/winnie-the-pooh', chapter: 2, paragraph: 0}));
+  assert.ok(validCall('books.open', {slug: 'lewis-carroll/alices-adventures-in-wonderland/john-tenniel'}));
+  assert.ok(validCall('books.open', {slug: 'bsb/GEN'}));
+  assert.ok(validCall('books.download', {slug: 'o-henry/short-fiction'}));
+  assert.ok(!validCall('books.download', {slug: '../../etc/passwd'}));
+  assert.ok(!validCall('books.download', {slug: 'https://evil.example/x.epub'}));
+  assert.ok(!validCall('books.open', {slug: 'bsb/GEN', chapter: -1}));
+  assert.ok(validCall('books.mode', {readerId: rid, mode: 'continuous'}));
+  assert.ok(!validCall('books.mode', {readerId: rid, mode: 'scroll'}));
+  assert.ok(validCall('bible.notes', {code: '1CO', chapter: 13}));
+  assert.ok(!validCall('bible.notes', {code: 'gen;', chapter: 1}));
+  assert.ok(validCall('bible.locate', {code: 'PSA', chapter: 23, verse: 1}));
+  assert.ok(validCall('settings.set', {settings: {showBibleNotes: false}}));
+  assert.ok(!validCall('settings.set', {settings: {showBibleNotes: 'no'}}));
+});

@@ -1,13 +1,11 @@
 package io.github.manig235.gloss.books
 
-import androidx.compose.runtime.Composable
 import io.github.manig235.gloss.data.CardSource
-import io.github.manig235.gloss.reader.ParagraphDecoration
-import io.github.manig235.gloss.reader.ParagraphUi
 
 /**
  * 출처(books.source)마다 다른 동작. 소설("se")은 여기 기본 구현, 성경("bsb")은 books/bible/에서
- * [BookSources.register]로 붙인다(AppInit에 한 줄).
+ * [BookSources.register]로 붙인다(AppInit에 한 줄). 플랫폼 독립(PC도 같이 쓴다) — 화면 꾸밈(성경 절 번호 등)은
+ * 안드로이드 BookDecorations.kt, PC는 desktop/ui가 문단 extra를 보고 그린다.
  */
 interface BookSourceAdapter {
     /**
@@ -27,9 +25,6 @@ interface BookSourceAdapter {
 
     /** 장 제목(읽기 화면의 장 머리·위 막대). 성경: "Genesis 1". */
     fun chapterTitle(book: Book, chapter: BookChapter): String = chapter.title
-
-    /** 문단 꾸밈(글자는 그대로, 절 번호·들여쓰기 등). 없으면 null. */
-    val decorate: (@Composable (ParagraphUi) -> ParagraphDecoration?)? get() = null
 }
 
 object BookSources {

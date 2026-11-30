@@ -23,8 +23,9 @@ val shared = mapOf(
     "sources" to listOf("SourceCatalog", "TextUtil"),
     "update" to listOf("UpdateLogic"),
     "vocab" to listOf("CardForms", "VocabCsv", "VocabFile"),
-    // 책: 저장·모델만(읽기 화면 내용 BookReaderContent·BookSources는 Compose 의존을 떼어 낸 뒤 책 담당이 넣는다).
-    "books" to listOf("BookCatalog", "BookModels", "BookStore", "BookText", "ReadingProgress"),
+    // 책: 저장·모델·받기(EPUB)·읽기 내용. Compose 꾸밈은 안드로이드 BookDecorations.kt, 플랫폼 초기화는 BooksAndroid.kt.
+    "books" to listOf("BookCatalog", "BookLibrary", "BookModels", "BookReaderContent", "BookSources", "BookStore", "BookText", "EpubParser", "ReadingProgress"),
+    "books/bible" to listOf("Bible", "BibleNotes", "BibleText"),
 )
 // 안드로이드 단위 테스트 중 플랫폼 독립인 것도 PC에서 같이 돌린다(같은 로직을 PC 빌드로 한 번 더 확인).
 val sharedTests = mapOf(
@@ -34,6 +35,8 @@ val sharedTests = mapOf(
     "reader" to listOf("ReaderTextTest"),
     "review" to listOf("AnswerCheckTest", "DueFormatTest", "FsrsTest", "WordSlotsTest"),
     "vocab" to listOf("VocabCsvTest", "VocabCsvGuardTest", "VocabFileTest"),
+    "books" to listOf("BookTextTest", "EpubParserTest", "ReadingProgressTest"),
+    "books/bible" to listOf("BibleNotesTest", "BibleTextTest"),
 )
 
 kotlin {
@@ -59,14 +62,16 @@ sourceSets.main {
     resources.srcDir("../app/src/main/assets")
 }
 tasks.processResources {
-    // assets 중 사전만(성경·Readability·인증서는 각 담당이 필요할 때 넣는다).
-    exclude("bible/**", "readability/**", "cacert.pem", "codex-version.txt")
+    // assets 중 사전·성경(bible/, Bible.init이 클래스패스에서 읽는다). Readability·인증서는 각 담당이 필요할 때 넣는다.
+    exclude("readability/**", "cacert.pem", "codex-version.txt")
 }
 
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.1")
     implementation("org.json:json:20240303")
     implementation("org.xerial:sqlite-jdbc:3.46.1.3")
+    // EPUB 파싱(EpubParser)의 XmlPullParser — 안드로이드 기기·단위 테스트와 같은 kxml2.
+    implementation("net.sf.kxml:kxml2:2.3.0")
     // Windows DPAPI(로그인 토큰 암호화). 다른 OS에서는 불리지 않는다.
     implementation("net.java.dev.jna:jna-platform:5.17.0")
     testImplementation(kotlin("test-junit"))
@@ -101,5 +106,7 @@ tasks.test {
     // Graph·CodexRuntime이 전역 객체라 테스트 클래스마다 새 JVM.
     forkEvery = 1
     systemProperty("gloss.test.home", projectDir.path)
+    // 공유 테스트(성경 자산 등)가 안드로이드처럼 app/ 기준 상대 경로를 쓴다.
+    workingDir = file("../app")
     testLogging { events("failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

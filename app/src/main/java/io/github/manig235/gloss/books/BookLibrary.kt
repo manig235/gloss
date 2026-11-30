@@ -1,8 +1,6 @@
 package io.github.manig235.gloss.books
 
-import android.util.Xml
 import io.github.manig235.gloss.Graph
-import io.github.manig235.gloss.app
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -10,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -19,12 +18,26 @@ import kotlin.coroutines.coroutineContext
 /**
  * 소설 받기: 사용자가 누를 때만 앱 코드가 EPUB 한 권을 받아(크롤링 없음) 파싱하고 DB에 넣은 뒤 EPUB은 지운다.
  * 목차를 먼저 넣고 장마다 본문을 넣으므로, 큰 책도 다 들어간 장부터 읽을 수 있다. 진행률은 books.progress.
+ * 플랫폼 독립: 임시 폴더·XML 파서·로그는 [install]로 받는다(안드로이드 cacheDir + android.util.Xml, PC 데이터 폴더 + kxml2).
  */
 object BookLibrary {
-    const val USER_AGENT = "Gloss/0.2 (Android)"
+    /** 받기 요청의 User-Agent(플랫폼이 [install]로 정한다). */
+    @Volatile var userAgent = "Gloss"
+        private set
+    @Volatile private var cacheDir: () -> File = { File(System.getProperty("java.io.tmpdir")) }
+    @Volatile private var newParser: (() -> XmlPullParser)? = null
+    @Volatile private var log: (String, Throwable?) -> Unit = { _, _ -> }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = HashMap<String, Job>()
+
+    /** 앱 시작 때 한 번. [cacheDir]는 EPUB을 잠깐 둘 폴더, [parser]는 새 XmlPullParser. */
+    fun install(userAgent: String, cacheDir: () -> File, parser: () -> XmlPullParser, log: (String, Throwable?) -> Unit) {
+        this.userAgent = userAgent
+        this.cacheDir = cacheDir
+        this.newParser = parser
+        this.log = log
+    }
 
     fun isBusy(slug: String): Boolean = synchronized(jobs) { jobs[slug]?.isActive == true }
 
@@ -46,7 +59,7 @@ object BookLibrary {
     private suspend fun run(entry: CatalogBook) {
         val store = Graph.books
         val id = store.ensureBook(entry.path, StandardEbooksSource.SOURCE, entry.title, entry.author, entry.level.code, BookState.DOWNLOADING)
-        val dir = File(Graph.app.cacheDir, "books").apply { mkdirs() }
+        val dir = File(cacheDir(), "books").apply { mkdirs() }
         val file = File(dir, entry.path.replace('/', '_') + ".epub")
         try {
             store.clearContent(id)
@@ -60,7 +73,8 @@ object BookLibrary {
             coroutineContext.ensureActive()
             store.setState(id, BookState.IMPORTING, 0f)
             val parsed = ZipFile(file).use { zip ->
-                EpubParser { Xml.newPullParser() }.parse { name -> zip.getEntry(name)?.let { e -> zip.getInputStream(e).use { it.readBytes() } } }
+                val parser = newParser ?: error("XML 파서가 없어요")
+                EpubParser { parser() }.parse { name -> zip.getEntry(name)?.let { e -> zip.getInputStream(e).use { it.readBytes() } } }
             }
             if (parsed.chapters.isEmpty()) throw EpubException("본문을 찾지 못했어요")
             import(id, parsed)
@@ -69,7 +83,7 @@ object BookLibrary {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            android.util.Log.w("Gloss", "책 받기 실패 ${entry.path}", e)
+            log("책 받기 실패 ${entry.path}", e)
             runCatching { store.clearContent(id) }
             store.setState(id, BookState.FAILED, 0f, e.message ?: e.javaClass.simpleName)
         } finally {
@@ -105,13 +119,13 @@ object BookLibrary {
             connectTimeout = 15_000
             readTimeout = 30_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", USER_AGENT)
+            setRequestProperty("User-Agent", userAgent)
             setRequestProperty("Accept", "application/epub+zip")
         }
         try {
             val code = conn.responseCode
             if (code !in 200..299) throw java.io.IOException("HTTP $code")
-            android.util.Log.i("Gloss", "책 받기 $code ${conn.contentType} ${conn.contentLengthLong}B ${conn.url}")
+            log("책 받기 $code ${conn.contentType} ${conn.contentLengthLong}B ${conn.url}", null)
             val length = conn.contentLengthLong
             var read = 0L
             var last = 0f
