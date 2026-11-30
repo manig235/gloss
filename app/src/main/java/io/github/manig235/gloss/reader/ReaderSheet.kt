@@ -199,7 +199,8 @@ private fun WordSection(p: WordPopup, paragraph: String, onAdd: () -> Unit, onRe
         else -> LookupLoading(p.isPhrase)
     }
 
-    if (info != null || p.save != null) {
+    // "단어장에 추가"는 AI 뜻을 기다리지 않고 바로 보인다(먼저 누르면 뜻이 오는 대로 저장).
+    if (info != null || p.save != null || p.canAdd || p.addRequested) {
         Spacer(Modifier.height(22.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -209,14 +210,18 @@ private fun WordSection(p: WordPopup, paragraph: String, onAdd: () -> Unit, onRe
                     SaveStatus.Existing -> "이미 단어장에 있는 단어예요."
                     SaveStatus.Reencountered -> "다시 만난 단어예요. 복습을 앞당겼어요."
                     SaveStatus.Skipped -> "아주 흔한 단어라 단어장에는 넣지 않아요."
-                    null -> "단어장을 확인하는 중…"
+                    null -> when {
+                        p.addRequested -> "뜻을 찾는 대로 단어장에 추가할게요."
+                        p.canAdd -> "모르는 단어면 단어장에 추가하세요. 복습 때 이 문장으로 나와요."
+                        else -> "단어장을 확인하는 중…"
+                    }
                 },
                 style = typo.caption1Regular,
                 color = colors.foregroundNeutralTertiary,
                 modifier = Modifier.weight(1f).padding(end = 12.dp),
             )
-            when (p.save) {
-                SaveStatus.NotSaved -> WantedButton(
+            when {
+                p.canAdd -> WantedButton(
                     text = "단어장에 추가",
                     type = ButtonType.PRIMARY,
                     variant = ButtonVariant.SOLID,
@@ -224,7 +229,7 @@ private fun WordSection(p: WordPopup, paragraph: String, onAdd: () -> Unit, onRe
                     leadingDrawable = R.drawable.icon_normal_plus,
                     onClick = onAdd,
                 )
-                SaveStatus.Created, SaveStatus.Existing, SaveStatus.Reencountered -> WantedButton(
+                p.save == SaveStatus.Created || p.save == SaveStatus.Existing || p.save == SaveStatus.Reencountered -> WantedButton(
                     text = "단어장에서 빼기",
                     type = ButtonType.ASSISTIVE,
                     variant = ButtonVariant.OUTLINED,

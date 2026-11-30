@@ -50,9 +50,9 @@ function WordSection({w, send, onLogin}: {w: WordView; send: (a: string) => void
     </> : w.error ? <p className="error-line">{w.error}{w.needsLogin ? <LoginNeeded onLogin={onLogin}/> : <TextButton size="medium" leadingContent={<IconRefresh width={16} height={16}/>} onClick={() => send('reader.retryPopup')}>다시 시도</TextButton>}</p>
       : <p className="soft-line"><span className="spin"><Loading size={14} variant="circular"/></span>{w.isPhrase ? '숙어 뜻을 찾고 있어요' : '뜻을 찾고 있어요'} (5~10초)</p>}
 
-    {(info || w.save) && <div className="save-row">
-      <span>{w.save ? SAVE_TEXT[w.save] : '단어장을 확인하는 중…'}</span>
-      {w.save === 'NotSaved' && w.canAdd && <Button size="small" leadingContent={<IconPlus width={16} height={16}/>} onClick={() => send('reader.add')}>단어장에 추가</Button>}
+    {(info || w.save || w.canAdd || w.addRequested) && <div className="save-row">
+      <span>{w.save ? SAVE_TEXT[w.save] : w.addRequested ? '뜻을 찾는 대로 단어장에 추가할게요.' : w.canAdd ? SAVE_TEXT.NotSaved : '단어장을 확인하는 중…'}</span>
+      {w.canAdd && <Button size="small" leadingContent={<IconPlus width={16} height={16}/>} onClick={() => send('reader.add')}>단어장에 추가</Button>}
       {(w.save === 'Created' || w.save === 'Existing' || w.save === 'Reencountered') && <Button size="small" variant="outlined" color="assistive" onClick={() => send('reader.remove')}>단어장에서 빼기</Button>}
     </div>}
   </section>;

@@ -92,8 +92,16 @@ data class WordPopup(
     val dict: io.github.manig235.gloss.dict.DictEntry? = null,
     /** 발음·유의어·반의어·예문을 불러오는 중. */
     val detailsLoading: Boolean = false,
+    /** 뜻이 오기 전에 "단어장에 추가"를 눌러 둠 → 뜻이 오는 대로 저장한다. */
+    val addRequested: Boolean = false,
+    /** 뜻이 오기 전에도 추가 버튼을 보일 단어인지(기능어는 아님). */
+    val addable: Boolean = true,
 ) : Popup {
     override val highlight: Span get() = span
+    /** 뜻을 찾는 중(아직 단어장 확인 전)에도 "단어장에 추가"를 받을 수 있는 상태. */
+    val canAddEarly: Boolean get() = save == null && error == null && addable && !addRequested
+    /** "단어장에 추가" 버튼을 보일지: AI 뜻을 기다리지 않고 바로 보인다. */
+    val canAdd: Boolean get() = (save == SaveStatus.NotSaved && pendingCard != null) || canAddEarly
 }
 
 data class SentencePopup(
@@ -149,6 +157,8 @@ class ReaderSession(val content: ReaderContent, private val scope: CoroutineScop
 
     private var nextKey = 1L
     private val lookups = HashMap<Pair<Int, Span>, Deferred<WordInfo>>()
+    /** 뜻이 오기 전에 "단어장에 추가"를 눌러 둔 팝업(key). 뜻이 오면 saveCard가 저장하고 지운다. */
+    private val wantAdd = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
     /** 이번 화면에서 이미 "다시 만남"으로 기록한 카드(같은 단어를 여러 번 눌러도 한 번만). */
     private val reencountered: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
@@ -280,6 +290,7 @@ class ReaderSession(val content: ReaderContent, private val scope: CoroutineScop
             isPhrase = isPhrase || ann?.info?.isPhrase == true, sentence = sentence.span,
             info = ann?.info, preAnalyzed = ann != null,
             dict = io.github.manig235.gloss.dict.Dictionary.lookup(surface),
+            addable = isPhrase || ann?.info?.isPhrase == true || !io.github.manig235.gloss.dict.Stopwords.contains(surface),
         )
         requestExplanation(sentence)
         if (ann != null) {
@@ -325,7 +336,15 @@ class ReaderSession(val content: ReaderContent, private val scope: CoroutineScop
     /** "단어장에 추가": 누른 단어를 이 문장과 함께 카드로 저장한다. */
     fun addToVocab() {
         val p = _popup.value as? WordPopup ?: return
-        val card = p.pendingCard ?: return
+        val card = p.pendingCard
+        if (card == null) {
+            // 뜻이 아직 안 왔다: 눌러 둔 것만 기억하고, 뜻이 오면 saveCard가 저장한다(그 사이 팝업을 닫아도 저장).
+            if (p.canAddEarly) {
+                wantAdd += p.key
+                updateWord(p.key) { it.copy(addRequested = true) }
+            }
+            return
+        }
         scope.launch {
             withContext(Dispatchers.IO) { vocab.addFromTap(card) }
             updateWord(p.key) { it.copy(save = SaveStatus.Created) }
@@ -385,6 +404,10 @@ class ReaderSession(val content: ReaderContent, private val scope: CoroutineScop
                 if (d != null && first != null) {
                     val fallback = WordInfo(surface = surface, lemma = d.headword, isPhrase = isPhrase, meaningKo = first.ko, pos = first.pos)
                     saveCard(key, fallback, paragraphIndex, span, sentence, wasDeck)
+                } else {
+                    // 넣을 뜻이 없다: 눌러 둔 추가는 없던 일로.
+                    wantAdd -= key
+                    updateWord(key) { it.copy(addRequested = false) }
                 }
             }
         }
@@ -428,11 +451,12 @@ class ReaderSession(val content: ReaderContent, private val scope: CoroutineScop
         )
         // 기능어(the, of …)는 뜻만 보여 주고 단어장에 넣지 않는다.
         if (!info.isPhrase && (io.github.manig235.gloss.dict.Stopwords.contains(info.lemma) || io.github.manig235.gloss.dict.Stopwords.contains(text.substring(span.start, span.end)))) {
-            updateWord(key) { it.copy(save = SaveStatus.Skipped) }
+            wantAdd -= key
+            updateWord(key) { it.copy(save = SaveStatus.Skipped, addRequested = false) }
             return
         }
         // 자동 저장하지 않는다: 단어장에 없으면 "단어장에 추가" 버튼을 띄우고 카드를 들고 있는다.
-        val status = withContext(Dispatchers.IO) {
+        var status = withContext(Dispatchers.IO) {
             val existing = vocab.byLemma(info.lemma) ?: return@withContext SaveStatus.NotSaved
             val (id, created) = vocab.addFromTap(card)
             when {
@@ -447,7 +471,12 @@ class ReaderSession(val content: ReaderContent, private val scope: CoroutineScop
                 else -> SaveStatus.Existing
             }
         }
-        updateWord(key) { it.copy(save = status, pendingCard = card) }
+        // 뜻이 오기 전에 "단어장에 추가"를 눌러 뒀으면 지금 저장한다.
+        if (wantAdd.remove(key) && status == SaveStatus.NotSaved) {
+            withContext(Dispatchers.IO) { vocab.addFromTap(card) }
+            status = SaveStatus.Created
+        }
+        updateWord(key) { it.copy(save = status, pendingCard = card, addRequested = false) }
     }
 
     private fun updateWord(key: Long, f: (WordPopup) -> WordPopup) {

@@ -55,7 +55,7 @@ export type SaveStatus = 'NotSaved' | 'Created' | 'Existing' | 'Reencountered' |
 export type WordView = {
   surface: string; lemma: string; isPhrase: boolean; ipa: string | null; pos: string | null; form: string | null;
   info: WordInfo | null; dict: {headword: string; senses: {pos: string | null; ko: string}[]} | null;
-  preAnalyzed: boolean; error: string | null; needsLogin: boolean; save: SaveStatus | null; canAdd: boolean; detailsLoading: boolean;
+  preAnalyzed: boolean; error: string | null; needsLogin: boolean; save: SaveStatus | null; canAdd: boolean; addRequested: boolean; detailsLoading: boolean;
 };
 export type PopupView = {
   key: number; kind: 'word' | 'sentence'; paragraph: number; highlight: [number, number];

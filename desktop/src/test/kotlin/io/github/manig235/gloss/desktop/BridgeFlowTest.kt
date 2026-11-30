@@ -61,6 +61,27 @@ class BridgeFlowTest {
     private fun popup(rid: String, match: (JSONObject) -> Boolean): JSONObject =
         event("reader.popup") { d -> d.getString("id") == rid && d.optJSONObject("popup")?.let(match) == true }.getJSONObject("popup")
 
+    /** "단어장에 추가"는 AI 뜻을 기다리지 않고 바로 뜬다. 뜻이 오기 전에 누르면 뜻이 오는 대로 저장한다. */
+    @Test fun addBeforeMeaningArrives() {
+        val articleId = (call("articles.sample") as JSONObject).getLong("id")
+        val rid = (call("reader.open", JSONObject().put("articleId", articleId)) as JSONObject).getString("id")
+        val ui = event("reader.ui") { d -> d.getString("id") == rid && (d.optJSONObject("ui")?.getJSONArray("paragraphs")?.length() ?: 0) > 0 }.getJSONObject("ui")
+        val text = ui.getJSONArray("paragraphs").getJSONObject(5).getString("text")
+        // 아직 분석 전인 마지막 문단의 가장 긴 단어.
+        val target = Regex("[A-Za-z]+").findAll(text).maxBy { it.value.length }
+        call("reader.word", JSONObject().put("readerId", rid).put("paragraph", 5).put("start", target.range.first).put("end", target.range.last + 1))
+        val early = popup(rid) { it.optString("kind") == "word" }.getJSONObject("word")
+        assertTrue("뜻이 오기 전에도 추가 버튼", early.getBoolean("canAdd"))
+        assertTrue(early.isNull("save"))
+
+        call("reader.add", JSONObject().put("readerId", rid))
+        val done = popup(rid) { it.optString("kind") == "word" && it.getJSONObject("word").optString("save") == "Created" }.getJSONObject("word")
+        assertFalse(done.getBoolean("canAdd"))
+        assertFalse(done.getBoolean("addRequested"))
+        assertEquals(1, (call("vocab.list") as JSONArray).length())
+        call("reader.close", JSONObject().put("readerId", rid))
+    }
+
     @Test fun readingVocabReviewFlow() {
         val state = call("app.state") as JSONObject
         assertEquals("offline", state.getString("analyzer"))

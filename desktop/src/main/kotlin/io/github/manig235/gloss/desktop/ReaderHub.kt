@@ -160,7 +160,7 @@ class ReaderHub(private val main: CoroutineDispatcher, private val emit: (String
             .put("info", info?.let(::encodeInfo) ?: JSONObject.NULL)
             .put("dict", p.dict?.let(::encodeDict) ?: JSONObject.NULL)
             .put("preAnalyzed", p.preAnalyzed).put("error", p.error ?: JSONObject.NULL).put("needsLogin", p.needsLogin)
-            .put("save", p.save?.name ?: JSONObject.NULL).put("canAdd", p.pendingCard != null)
+            .put("save", p.save?.name ?: JSONObject.NULL).put("canAdd", p.canAdd).put("addRequested", p.addRequested)
             .put("detailsLoading", p.detailsLoading)
     }
 
