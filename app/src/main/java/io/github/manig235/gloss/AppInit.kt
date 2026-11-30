@@ -2,6 +2,7 @@ package io.github.manig235.gloss
 
 import android.app.Application
 import io.github.manig235.gloss.dict.warmUp
+import io.github.manig235.gloss.sources.installAndroid
 
 /**
  * 기능별 초기화 훅. 병렬 개발 중 GlossApp 충돌을 줄이려고 따로 둔다.
@@ -9,6 +10,7 @@ import io.github.manig235.gloss.dict.warmUp
  */
 object AppInit {
     fun run(app: Application) {
+        io.github.manig235.gloss.sources.SourcesPlatform.installAndroid(app) // RSS 파서·로그·캐시 폴더(sources/)
         Thread({
             io.github.manig235.gloss.dict.Dictionary.warmUp(app) // 폰 안 사전 미리 읽기(dict/)
             // 예전 버전에서 저장된 기능어(the, of …) 카드는 단어장에서 뺀다(숙어는 그대로).

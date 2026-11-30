@@ -20,7 +20,8 @@ val shared = mapOf(
     "reader" to listOf("ArticleContent", "ReaderContent", "ReaderSession", "ReaderText"),
     "review" to listOf("AnswerCheck", "DueFormat", "Fsrs", "Reencounter", "ReviewRepo", "WordSlots"),
     "settings" to listOf("GlossSettings"),
-    "sources" to listOf("SourceCatalog", "TextUtil"),
+    "sources" to listOf("ArticleExtraction", "FaviconLinks", "RssFetcher", "SourceCatalog", "SourcesPlatform", "TextUtil", "TodayRepository"),
+    "home" to listOf("HomeLogic"),
     "update" to listOf("UpdateLogic"),
     "vocab" to listOf("CardForms", "VocabCsv", "VocabFile"),
     // 책: 저장·모델만(읽기 화면 내용 BookReaderContent·BookSources는 Compose 의존을 떼어 낸 뒤 책 담당이 넣는다).
@@ -34,6 +35,8 @@ val sharedTests = mapOf(
     "reader" to listOf("ReaderTextTest"),
     "review" to listOf("AnswerCheckTest", "DueFormatTest", "FsrsTest", "WordSlotsTest"),
     "vocab" to listOf("VocabCsvTest", "VocabCsvGuardTest", "VocabFileTest"),
+    "sources" to listOf("ExtractionTest", "RssFetcherTest", "TodayPickerTest"),
+    "home" to listOf("HomeLogicTest"),
 )
 
 kotlin {
@@ -58,14 +61,18 @@ sourceSets.main {
     resources.srcDir("../app/src/main/resources")
     resources.srcDir("../app/src/main/assets")
 }
+// 공유 단위 테스트의 자료(RSS 예시 피드 등).
+sourceSets.test { resources.srcDir("../app/src/test/resources") }
 tasks.processResources {
-    // assets 중 사전만(성경·Readability·인증서는 각 담당이 필요할 때 넣는다).
-    exclude("bible/**", "readability/**", "cacert.pem", "codex-version.txt")
+    // assets 중 사전·Readability(앱 안 브라우저 본문 추출)만(성경·인증서는 각 담당이 필요할 때 넣는다).
+    exclude("bible/**", "cacert.pem", "codex-version.txt")
 }
 
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.1")
     implementation("org.json:json:20240303")
+    // RSS 파서(XmlPullParser): 안드로이드 기기·단위 테스트와 같은 kxml2.
+    implementation("net.sf.kxml:kxml2:2.3.0")
     implementation("org.xerial:sqlite-jdbc:3.46.1.3")
     // Windows DPAPI(로그인 토큰 암호화). 다른 OS에서는 불리지 않는다.
     implementation("net.java.dev.jna:jna-platform:5.17.0")

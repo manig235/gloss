@@ -1,7 +1,5 @@
 package io.github.manig235.gloss.sources
 
-import android.util.Log
-import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
 import java.io.BufferedInputStream
 import java.io.InputStream
@@ -38,16 +36,16 @@ object RssFetcher {
             }
             val code = conn.responseCode
             if (code !in 200..299) {
-                Log.w(TAG, "http $code ${hostOf(url)}")
+                SourcesPlatform.log(TAG, "http $code ${hostOf(url)}")
                 emptyList()
             } else {
                 BufferedInputStream(conn.inputStream).use { input ->
-                    val parser = Xml.newPullParser()
+                    val parser = SourcesPlatform.newXmlParser()
                     parse(parser, input, sourceId, topicId, maxItems)
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "fetch failed ${hostOf(url)}: ${e.javaClass.simpleName}")
+            SourcesPlatform.log(TAG, "fetch failed ${hostOf(url)}: ${e.javaClass.simpleName}")
             emptyList()
         } finally {
             conn?.disconnect()
@@ -55,7 +53,7 @@ object RssFetcher {
     }
 
     /**
-     * XML → [FeedItem]. parser는 바깥에서 받는다(앱: android.util.Xml, 단위 테스트: kxml2).
+     * XML → [FeedItem]. parser는 바깥에서 받는다(안드로이드: android.util.Xml, PC·단위 테스트: kxml2).
      * 네임스페이스 처리는 끄고 "media:content"처럼 접두사 붙은 이름 그대로 본다.
      */
     fun parse(parser: XmlPullParser, input: InputStream, sourceId: String, topicId: String?, maxItems: Int = 30): List<FeedItem> {

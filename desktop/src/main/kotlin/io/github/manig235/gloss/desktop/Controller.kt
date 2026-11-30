@@ -52,6 +52,7 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
         private set
     val readers = ReaderHub(main) { name, data -> event(name, data) }
     private val review = DesktopReview()
+    private val articles = DesktopArticles(paths)
 
     fun start() {
         Graph.install(db, settings)
@@ -115,6 +116,7 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
         "review.hint" -> review.hint()
         "review.submit" -> review.submit(c.optString("typed"), c.optBoolean("giveUp"))
         "review.next" -> review.next()
+        in DesktopArticles.ACTIONS -> articles.dispatch(action, c)
         else -> if (action.startsWith("reader.")) readers.command(action, c) else throw IllegalArgumentException("지원하지 않는 요청이에요")
     }
 

@@ -1,8 +1,6 @@
 package io.github.manig235.gloss.sources
 
-import android.util.Log
 import io.github.manig235.gloss.Graph
-import io.github.manig235.gloss.app
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -90,7 +88,7 @@ object TodayRepository {
             jobs.map { job ->
                 async(Dispatchers.IO) { gate.withPermit { RssFetcher.fetch(job.url, job.sourceId, job.topicId) } }
             }.awaitAll().flatten()
-        }.also { Log.i(TAG, "fetched ${it.size} items from ${jobs.size} feeds") }
+        }.also { SourcesPlatform.log(TAG, "fetched ${it.size} items from ${jobs.size} feeds") }
     }
 
     internal data class FeedJob(val sourceId: String, val topicId: String, val url: String)
@@ -128,12 +126,12 @@ object TodayRepository {
 
     internal data class Cached(val day: String, val key: String, val picks: TodayPicks)
 
-    private fun cacheFile(): File = File(Graph.app.filesDir, CACHE_FILE)
+    private fun cacheFile(): File? = SourcesPlatform.filesDir?.let { File(it, CACHE_FILE) }
 
     private fun load(): Cached? {
         memory?.let { return it }
         return runCatching {
-            val f = cacheFile()
+            val f = cacheFile() ?: return null
             if (!f.isFile) return null
             decode(JSONObject(f.readText())).also { memory = it }
         }.getOrNull()
@@ -142,11 +140,11 @@ object TodayRepository {
     private fun save(c: Cached) {
         memory = c
         runCatching {
-            val f = cacheFile()
+            val f = cacheFile() ?: return
             val tmp = File(f.parentFile, "$CACHE_FILE.tmp")
             tmp.writeText(encode(c).toString())
             tmp.renameTo(f)
-        }.onFailure { Log.w(TAG, "cache save failed: ${it.javaClass.simpleName}") }
+        }.onFailure { SourcesPlatform.log(TAG, "cache save failed: ${it.javaClass.simpleName}") }
     }
 
     internal fun encode(c: Cached): JSONObject = JSONObject().apply {
