@@ -51,6 +51,15 @@ grill-me 세션(2026-11-29)에서 확정한 내용. 바꿀 때는 이 문서도 
 - **단편집 목차**: 편 목록 + 검색, 편 누르면 바로 읽기(편=장 하나면 장 단계 숨김).
 - **카드 출처**: 카드에 출처 종류·위치를 저장. 표시는 "Alice · 3장" / "Genesis 1:3", 누르면 앱 안에서 그 위치를 연다. CSV URL 칸은 소설=Standard Ebooks 책 페이지, 성경=빈칸.
 
+## PC 앱 (Windows·Mac, 2026-11-30 결정)
+- 영민이 Windows(`~/etl-android/desktop`)와 같은 구조: 화면은 Electron + React + 공식 Montage 웹(`@montage-ui/core`), 뒤는 Kotlin/JVM(안드로이드의 플랫폼 독립 코드 공유), 둘 사이는 stdio JSON. 코드는 이 저장소 `desktop/`.
+- AI는 PC에서 공식 Codex(rust-v0.170.0)를 사용자 본인 ChatGPT 계정으로 실행. API 키·운영 서버 없음(브라우저용 웹 사이트는 Codex를 못 돌려서 안 함 → 아이폰은 이번 범위 밖).
+- OS: Windows x64 + Mac. Mac은 Developer ID 서명·공증(같은 Apple 개발자 계정, "Developer ID Application" 인증서 새로 발급), 빌드는 GitHub Actions의 Mac 머신.
+- 범위: 안드로이드와 같은 전부 — 기사(매체·RSS·URL 열기), 책(소설·성경), 단어 팝업·AI 분석, 단어장, 복습. 기사 로그인·본문 추출은 Electron 앱 안 브라우저 창 + Readability(안드로이드 WebView와 같은 방식).
+- 데이터는 기기마다 따로(SQLite, 사용자 데이터 폴더). 단어장만 파일 내보내기/가져오기. 자동 동기화는 나중에.
+- 알림·트레이 없음: 창을 닫으면 앱도 꺼진다. 복습 개수는 홈에 표시.
+- 배포: GitHub Release(`windows-v*`/`mac-v*` 태그, 안드로이드 Latest는 건드리지 않음), 앱이 새 버전 확인.
+
 ## 그 밖
 - 하루 한 번 알림(시간 사용자 설정, 기본 7:30): "오늘의 기사 + 복습 N개". AI 없이 WorkManager.
 - CSV 내보내기(단어, 뜻, 품사, 발음, 유의어, 반의어, 문장, 기사 제목, URL, 저장일; UTF-8 BOM으로 엑셀 호환) + Android 공유 창으로 텍스트 공유(카카오톡 등).
