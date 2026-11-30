@@ -48,4 +48,36 @@ class RealBookDownloadTest {
             controller.close()
         }
     }
+
+    /**
+     * 서재에 책을 더할 때: 고른 책(쉼표로 나눈 경로, "all"이면 서재 전부)을 앱 코드로 한 권씩 받아 파싱되는지 본다.
+     *   GLOSS_TEST_BOOKS=bram-stoker/dracula,... ./gradlew -p desktop test --tests '*RealBookDownloadTest*'
+     */
+    @Test fun downloadChosenBooks() {
+        val chosen = System.getenv("GLOSS_TEST_BOOKS").orEmpty()
+        assumeTrue(chosen.isNotBlank())
+        val slugs = if (chosen == "all") io.github.manig235.gloss.books.BookCatalog.launch.map { it.path } else chosen.split(',').map { it.trim() }
+        val controller = Controller(AppPaths(tmp.root)) { }
+        controller.start()
+        val failed = ArrayList<String>()
+        try {
+            slugs.forEachIndexed { n, slug ->
+                controller.handle(JSONObject().put("id", n + 1).put("action", "books.download").put("slug", slug))
+                val until = System.currentTimeMillis() + 300_000
+                while (System.currentTimeMillis() < until) {
+                    val b = Graph.books.bySlug(slug)
+                    if (b != null && b.state.name in setOf("READY", "FAILED")) break
+                    Thread.sleep(200)
+                }
+                val b = Graph.books.bySlug(slug)
+                val chapters = b?.let { Graph.books.chapters(it.id) }.orEmpty()
+                val ok = b != null && b.state.name == "READY" && b.wordCount > 5_000 && chapters.isNotEmpty() && chapters.all { it.ready && it.paragraphCount > 0 }
+                println("BOOK ${if (ok) "OK" else "FAIL"} $slug state=${b?.state?.name} words=${b?.wordCount} chapters=${chapters.size} first=${chapters.take(3).map { it.title }} error=${b?.error}")
+                if (!ok) failed += slug
+            }
+        } finally {
+            controller.close()
+        }
+        assertTrue("받지 못한 책: $failed", failed.isEmpty())
+    }
 }

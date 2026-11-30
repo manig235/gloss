@@ -180,7 +180,7 @@ class BooksFlowTest {
 
     @Test fun novelFlow() {
         val home = call("books.home") as JSONObject
-        assertEquals(18, home.getJSONArray("available").length())
+        assertEquals(43, home.getJSONArray("available").length())
         assertEquals(0, home.getJSONArray("mine").length())
         assertTrue(home.isNull("continue"))
 
