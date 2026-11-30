@@ -51,6 +51,8 @@ data class ReaderDecor(
 @Immutable
 class ParagraphDecoration(
     val text: androidx.compose.ui.text.AnnotatedString,
+    /** 짧게 누름을 먼저 받는다(성경 각주 표시 등). true면 처리한 것 — 단어·문장 해설로 넘기지 않는다. */
+    val tap: ((TextLayoutResult, Offset) -> Boolean)? = null,
     val draw: DrawScope.(TextLayoutResult) -> Unit = {},
 )
 
@@ -83,6 +85,7 @@ fun ReaderParagraph(
     val holder = remember { CoordsHolder() }
     val current by rememberUpdatedState(para)
     val currentActions by rememberUpdatedState(actions)
+    val currentDecoration by rememberUpdatedState(decoration)
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val fontPx = with(density) { style.fontSize.toPx() }
@@ -131,7 +134,7 @@ fun ReaderParagraph(
                         r
                     }
                     when (result) {
-                        1 -> handleTap(l, p, down.position, fontPx, px(8f), holder, currentActions)
+                        1 -> if (currentDecoration?.tap?.invoke(l, down.position) != true) handleTap(l, p, down.position, fontPx, px(8f), holder, currentActions)
                         null -> {
                             val anchor = hitToken(l, p.tokens, down.position, px(10f)) ?: return@awaitEachGesture
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)

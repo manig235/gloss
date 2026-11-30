@@ -187,6 +187,13 @@ private fun MainPage(onOpen: (Page) -> Unit, onVocab: () -> Unit) {
             )
         }
     }
+    Section("책") {
+        GlossCard {
+            SwitchRow("성경 각주 표시", "본문에 작은 글자(a, b…)로 표시하고, 누르면 각주를 보여 줘요", remember(settingsVersion) { s.showBibleNotes }) {
+                s.showBibleNotes = it
+            }
+        }
+    }
     UpdateSection()
     AboutSection()
     DebugSection()

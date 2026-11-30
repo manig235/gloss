@@ -64,6 +64,11 @@ class GlossSettings(context: Context) {
         get() = p.getInt("home_tab", 0)
         set(v) = edit { putInt("home_tab", v) }
 
+    /** 성경 읽기 화면에 각주 표시(a, b…)를 보일지. 기본 켬. */
+    var showBibleNotes: Boolean
+        get() = p.getBoolean("show_bible_notes", true)
+        set(v) = edit { putBoolean("show_bible_notes", v) }
+
     private inline fun edit(f: android.content.SharedPreferences.Editor.() -> Unit) {
         p.edit().apply(f).apply()
         _version.value++

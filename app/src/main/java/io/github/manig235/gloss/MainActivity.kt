@@ -17,6 +17,7 @@ import androidx.navigation.navArgument
 import com.wanted.android.wanted.design.theme.DesignSystemTheme
 import io.github.manig235.gloss.books.bible.BibleBookScreen
 import io.github.manig235.gloss.books.bible.BibleHomeScreen
+import io.github.manig235.gloss.books.bible.BibleReaderScope
 import io.github.manig235.gloss.books.bible.BibleText
 import io.github.manig235.gloss.books.BookDetailScreen
 import io.github.manig235.gloss.books.BookReaderScreen
@@ -133,8 +134,11 @@ private fun GlossNavHost(nav: NavHostController) {
             ),
         ) { entry ->
             val args = entry.arguments
+            val readSlug = args?.getString("slug").orEmpty()
+            // 성경이면 각주 상태·시트를 둘러 준다(각주 안 다른 구절 → 그 장을 연다).
+            BibleReaderScope(readSlug, onOpen = { s, ch, p -> nav.navigate(Routes.bookRead(s, ch, p)) }) {
             BookReaderScreen(
-                slug = args?.getString("slug").orEmpty(),
+                slug = readSlug,
                 chapter = args?.getInt("chapter")?.takeIf { it >= 0 },
                 paragraph = args?.getInt("para")?.takeIf { it >= 0 },
                 onBack = { nav.popBackStack() },
@@ -148,6 +152,7 @@ private fun GlossNavHost(nav: NavHostController) {
                     } else nav.navigate(Routes.book(slug)) { launchSingleTop = true }
                 },
             )
+            }
         }
         composable(Routes.BIBLE) {
             BibleHomeScreen(

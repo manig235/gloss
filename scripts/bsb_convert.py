@@ -8,7 +8,7 @@
 출력(모두 UTF-8, 압축 안 함 — APK가 자산을 deflate로 묶으므로 크기는 같고, .gz 이름이 바뀌는 aapt 문제도 없다):
   books.json        권 목록·출처 문구.
   text/GEN.jsonl    권마다 한 파일, **한 줄 = 한 장**(1장이 첫 줄). 앱은 줄을 세며 건너뛰어 그 장 한 줄만 JSON으로 읽는다.
-  notes/GEN.jsonl   같은 모양의 각주 파일(한 줄 = 한 장의 각주 배열). 아직 앱에서 쓰지 않는다.
+  notes/GEN.jsonl   같은 모양의 각주 파일(한 줄 = 한 장의 각주 배열). 앱은 books/bible/BibleNotes.kt에서 읽는다.
 
 장 한 줄 = 블록 배열. 블록 종류:
   {"h": "The Creation", "l": 1}        소제목. l: 0=\\ms(시편 BOOK I 등), 1=\\s1, 2=\\s2, 3=\\qa(시편 119편 ALEPH)
