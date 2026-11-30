@@ -39,6 +39,7 @@ grill-me 세션(2026-11-29)에서 확정한 내용. 바꿀 때는 이 문서도 
 - 같은 앱 안. 홈 상단 [기사 | 책] 전환(Montage Segmented). 책 탭 = 이어 읽기 카드 → 소설 서재 → 성경.
 - 코드는 `books/`(공통·소설), 성경은 `books/bible/`에 모은다(나중에 별도 앱으로 뗄 수 있게).
 - **소설**: Standard Ebooks(CC0, 미국 PD)에서 사용자가 누를 때 **앱 코드가** EPUB 한 권을 받는다(Codex·AI 에이전트가 대신 받지 않음 — robots.txt가 막음). 카탈로그는 앱에 하드코딩(OPDS는 후원자 전용). 받으면 바로 파싱해 DB에 넣고 EPUB은 지운다. 책 상세에 "삭제"(본문·분석만 삭제, 카드는 예문을 따로 들고 있어 남음). 대형 책도 받을 때 전부 넣고 진행률 표시, 끝난 편부터 읽기 가능.
+- EPUB 주소는 `https://standardebooks.org/ebooks/{경로}/downloads/{경로의 /를 _로}.epub?source=download`. 쿼리 없이 열면 Standard Ebooks가 "받기 시작" 안내 페이지(XHTML)를 주고 그 페이지가 이 주소로 다시 보낸다(구현 중 확인, 2026-11-30).
 - 처음 서재 18권 — 쉬움: Winnie-the-Pooh, The Story of Doctor Dolittle, Alice's Adventures in Wonderland, The Wonderful Wizard of Oz, The Mysterious Affair at Styles, A Farewell to Arms / 중간: A Christmas Carol, The Adventures of Sherlock Holmes, The Great Gatsby, The Invisible Man, Dubliners, Around the World in Eighty Days, Anne of Green Gables, O. Henry Short Fiction, Chekhov Short Fiction(Garnett) / 어려움: Dr Jekyll and Mr Hyde, Pride and Prejudice, Frankenstein. 그 밖 후보는 예비 목록(코드에만, 한 줄 추가로 노출).
 - **성경**: BSB(Berean Standard Bible, 2023-04-30 PD). 원본은 `bsb_usfm.zip` 하나(본문·각주 같은 판). 빌드 전 스크립트로 USFM → 앱 자산 변환, 처음엔 각주(`\f…\f*`) 제거·본문만. 문단은 BSB 원래 `\p`, 소제목 `\s1`은 굵게, 절 번호는 작은 위첨자. 권 이름은 영어+한국어(Genesis 창세기), 구약/신약 격자 → 장 격자. 장은 **처음 열 때** 자산에서 그 장만 읽어 DB에 만든다. 권장 출처 문구를 한 줄 표시. 각주는 별도 작업.
 - **구조**: 책 → (편: 단편집의 한 편, EPUB 목차에서) → 장(사용자에게 보이는 단위, 목차·이어 읽기 기준) → **조각**(보이지 않는 처리 단위, 약 1,500단어; 저장·로딩·분석·읽은 위치). 화면에서는 끊김 없이 이어진다.
