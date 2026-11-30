@@ -74,6 +74,7 @@ import com.wanted.android.wanted.design.util.ButtonSize
 import com.wanted.android.wanted.design.util.ButtonType
 import com.wanted.android.wanted.design.util.ButtonVariant
 import io.github.manig235.gloss.Graph
+import io.github.manig235.gloss.ads.AdBanner
 import io.github.manig235.gloss.data.Card
 import io.github.manig235.gloss.data.CardState
 import io.github.manig235.gloss.review.DueFormat
@@ -178,7 +179,10 @@ fun VocabScreen(
                     query = query, onQuery = { query = it },
                     sort = sort, onSort = { sort = it },
                     onOpen = { selectedId = it.id },
+                    modifier = Modifier.weight(1f),
                 )
+                // 광고 빌드만: 목록 아래 고정 배너(단어 상세에는 두지 않는다).
+                AdBanner()
             }
         }
         WantedToast(snackbarHostState = toast, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
@@ -191,6 +195,7 @@ private fun VocabList(
     query: String, onQuery: (String) -> Unit,
     sort: Sort, onSort: (Sort) -> Unit,
     onOpen: (Card) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
@@ -203,7 +208,7 @@ private fun VocabList(
     }
     val dueNow = remember(cards) { cards?.count { it.due <= now } ?: 0 }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize()) {
         WantedSearchField(
             text = query,
             placeholder = "단어나 뜻으로 찾기",
@@ -238,7 +243,7 @@ private fun VocabList(
         }
         when {
             cards == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { WantedCircularProgressIndicator() }
-            cards.isEmpty() -> EmptyList("아직 모은 단어가 없어요", "기사를 읽다가 모르는 단어를 누르면 자동으로 여기에 저장돼요.")
+            cards.isEmpty() -> EmptyList("아직 모은 단어가 없어요", "글을 읽다가 모르는 단어를 누르고 '단어장에 추가'를 누르면 여기에 모여요.")
             shown.isEmpty() -> EmptyList("'$query' 검색 결과가 없어요", "철자를 확인하거나 한국어 뜻으로 찾아보세요.")
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(shown, key = { it.id }) { card -> VocabRow(card, now, onClick = { onOpen(card) }) }

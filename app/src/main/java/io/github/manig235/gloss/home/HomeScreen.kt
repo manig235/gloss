@@ -62,6 +62,7 @@ import com.wanted.android.wanted.design.navigations.topbar.WantedTopAppBarIconBu
 import com.wanted.android.wanted.design.theme.DesignSystemTheme
 import com.wanted.android.wanted.design.util.ButtonSize
 import io.github.manig235.gloss.Graph
+import io.github.manig235.gloss.ads.AdBanner
 import io.github.manig235.gloss.data.Article
 import io.github.manig235.gloss.sources.FeedItem
 import io.github.manig235.gloss.sources.Source
@@ -156,66 +157,70 @@ fun HomeScreen(
     val books by io.github.manig235.gloss.books.rememberBooksHome(resumeTick)
     val openArticle: (Article) -> Unit = { a -> if (a.id > 0) onOpenArticle(a.id) else onOpenUrl(a.url) }
 
-    Box(Modifier.fillMaxSize().background(c.backgroundNeutralPrimary)) {
-        // 당겨서 새로 고침은 기사 탭에만(책 탭은 새로 고칠 것이 없어 표시도 띄우지 않는다).
-        val list: @Composable () -> Unit = {
-            val bars = WindowInsets.systemBars.asPaddingValues()
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                state = listState,
-                contentPadding = PaddingValues(top = bars.calculateTopPadding(), bottom = bars.calculateBottomPadding() + 32.dp),
-            ) {
-                item("header") { Header(onVocab = onVocab, onSettings = onSettings) }
-                item("tabs") {
-                    WantedSegmentedControl(
-                        listOf("기사", "책"),
-                        tab,
-                        Modifier.fillMaxWidth().padding(horizontal = ScreenPadding),
-                        WantedSegmentedDefaults.SegmentedSize.Medium,
-                        { tab = it; Graph.settings.homeTab = it },
-                    )
-                    Spacer(Modifier.height(20.dp))
-                }
-                if (tab == 1) {
-                    item("review-books") {
-                        if (due > 0) {
-                            ReviewCard(due, onReview, Modifier.padding(horizontal = ScreenPadding))
-                            Spacer(Modifier.height(SectionGap))
+    Column(Modifier.fillMaxSize().background(c.backgroundNeutralPrimary)) {
+        Box(Modifier.weight(1f)) {
+            // 당겨서 새로 고침은 기사 탭에만(책 탭은 새로 고칠 것이 없어 표시도 띄우지 않는다).
+            val list: @Composable () -> Unit = {
+                val bars = WindowInsets.systemBars.asPaddingValues()
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding = PaddingValues(top = bars.calculateTopPadding(), bottom = bars.calculateBottomPadding() + 32.dp),
+                ) {
+                    item("header") { Header(onVocab = onVocab, onSettings = onSettings) }
+                    item("tabs") {
+                        WantedSegmentedControl(
+                            listOf("기사", "책"),
+                            tab,
+                            Modifier.fillMaxWidth().padding(horizontal = ScreenPadding),
+                            WantedSegmentedDefaults.SegmentedSize.Medium,
+                            { tab = it; Graph.settings.homeTab = it },
+                        )
+                        Spacer(Modifier.height(20.dp))
+                    }
+                    if (tab == 1) {
+                        item("review-books") {
+                            if (due > 0) {
+                                ReviewCard(due, onReview, Modifier.padding(horizontal = ScreenPadding))
+                                Spacer(Modifier.height(SectionGap))
+                            }
                         }
+                        booksTab(books, onDetail = onOpenBook, onRead = onReadBook, onBible = onBible)
+                        return@LazyColumn
                     }
-                    booksTab(books, onDetail = onOpenBook, onRead = onReadBook, onBible = onBible)
-                    return@LazyColumn
-                }
-                item("review") {
-                    ReviewCard(due, onReview, Modifier.padding(horizontal = ScreenPadding))
-                    Spacer(Modifier.height(SectionGap))
-                }
-                item("today-title") {
-                    TodayTitle(today, refreshing, onRefresh = ::refresh)
-                }
-                todaySection(today, onOpenUrl = onOpenUrl, onRetry = ::refresh, onPickSources = onSettings)
-                if (recent.isNotEmpty()) {
-                    item("recent-title") {
+                    item("review") {
+                        ReviewCard(due, onReview, Modifier.padding(horizontal = ScreenPadding))
                         Spacer(Modifier.height(SectionGap))
-                        SectionTitle("최근 읽은 기사", Modifier.padding(horizontal = ScreenPadding))
-                        Spacer(Modifier.height(4.dp))
                     }
-                    items(recent, key = { "recent-${it.id}-${it.url}" }) { a -> RecentRow(a) { openArticle(a) } }
-                }
-                item("browse") {
-                    Spacer(Modifier.height(SectionGap))
-                    BrowseSection(
-                        sources = selectedSources.ifEmpty { SourceCatalog.sources },
-                        onOpenSource = { onOpenUrl(it.homepage) },
-                        onPaste = { pasteOpen = true },
-                    )
+                    item("today-title") {
+                        TodayTitle(today, refreshing, onRefresh = ::refresh)
+                    }
+                    todaySection(today, onOpenUrl = onOpenUrl, onRetry = ::refresh, onPickSources = onSettings)
+                    if (recent.isNotEmpty()) {
+                        item("recent-title") {
+                            Spacer(Modifier.height(SectionGap))
+                            SectionTitle("최근 읽은 기사", Modifier.padding(horizontal = ScreenPadding))
+                            Spacer(Modifier.height(4.dp))
+                        }
+                        items(recent, key = { "recent-${it.id}-${it.url}" }) { a -> RecentRow(a) { openArticle(a) } }
+                    }
+                    item("browse") {
+                        Spacer(Modifier.height(SectionGap))
+                        BrowseSection(
+                            sources = selectedSources.ifEmpty { SourceCatalog.sources },
+                            onOpenSource = { onOpenUrl(it.homepage) },
+                            onPaste = { pasteOpen = true },
+                        )
+                    }
                 }
             }
+            if (tab == 0) WantedPullToRefreshBox(isRefreshing = refreshing, onRefresh = ::refresh, modifier = Modifier.fillMaxSize()) { list() }
+            else Box(Modifier.fillMaxSize()) { list() }
+            // 스크롤한 글이 상태 표시줄 글자와 겹치지 않게 그 높이만큼 배경색으로 덮는다.
+            Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(c.backgroundNeutralPrimary))
         }
-        if (tab == 0) WantedPullToRefreshBox(isRefreshing = refreshing, onRefresh = ::refresh, modifier = Modifier.fillMaxSize()) { list() }
-        else Box(Modifier.fillMaxSize()) { list() }
-        // 스크롤한 글이 상태 표시줄 글자와 겹치지 않게 그 높이만큼 배경색으로 덮는다.
-        Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(c.backgroundNeutralPrimary))
+        // 광고 빌드만: 화면 아래 고정 배너(광고를 받았을 때만 자리를 차지한다).
+        AdBanner()
     }
 
     if (pasteOpen) PasteUrlDialog(onDismiss = { pasteOpen = false }, onOpen = { pasteOpen = false; onOpenUrl(it) })

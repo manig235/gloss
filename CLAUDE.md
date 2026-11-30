@@ -29,4 +29,5 @@ source scripts/env.sh                 # JDK 17, Android SDK, Gradle (etl-android
 - UI는 Montage(`com.wanted.android.wanted.design.*`, `DesignSystemTheme.colors/typography`) 컴포넌트·토큰만. Material 컴포넌트를 직접 쓰는 건 Montage에 없는 경우만.
 - JSON은 org.json. 주석은 한국어.
 - 화면 시그니처(`MainActivity`가 부르는 Composable)는 바꾸지 않는다. 바꿔야 하면 MainActivity도 같이.
+- 광고는 빌드 스위치(`gloss.ads`, 기본 꺼짐). 광고 코드는 `app/src/ads`·`app/src/noads`의 `ads/Ads.kt` 둘에만 두고 두 파일의 공개 모양을 같게 유지한다(`docs/ads.md`).
 - 서버를 만들지 않는다. 기사 본문은 사용자가 앱 안 브라우저에서 직접 연 것만.

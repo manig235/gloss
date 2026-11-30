@@ -34,11 +34,21 @@ val releaseSigning: Properties? = releaseSigningFile.takeIf { it.isFile }?.let {
     Properties().apply { f.inputStream().use { load(it) } }
 }
 
+// 배너 광고(Google AdMob): 기본 꺼짐. 켜는 법·조건은 docs/ads.md.
+// 끄면 src/noads(아무것도 그리지 않음)만 들어가 광고 SDK·광고 ID 권한이 APK에 전혀 없다. 켜면 src/ads + SDK.
+val adsEnabled = (findProperty("gloss.ads") as String?) == "true"
+val admobAppId = (findProperty("gloss.admob.appId") as String?).orEmpty().trim()
+val admobBannerId = (findProperty("gloss.admob.bannerId") as String?).orEmpty().trim()
+// Google이 공개한 테스트 ID. 개발용(debug) 빌드는 늘 이것을 쓴다(개발 중 실제 광고를 보거나 누르면 계정이 정지될 수 있다).
+val admobTestAppId = "ca-app-pub-3940256099942544~3347511713"
+val admobTestBannerId = "ca-app-pub-3940256099942544/9214589741"
+
 android {
     namespace = "io.github.manig235.gloss"
     sourceSets.getByName("main") {
         jniLibs.setSrcDirs(listOf(privateCodexRuntime.map { it.dir("jni") }))
         assets.srcDir(privateCodexRuntime.map { it.dir("assets") })
+        java.srcDir(if (adsEnabled) "src/ads/java" else "src/noads/java")
     }
     compileSdk = 36
 
@@ -72,12 +82,16 @@ android {
         // 개발용(debug) 빌드도 같은 키로 서명한다(키가 있을 때): 배포본 위에 개발 빌드를, 개발 빌드 위에 배포본을 지우지 않고 설치할 수 있다.
         debug {
             signingConfigs.findByName("release")?.let { signingConfig = it }
+            manifestPlaceholders["admobAppId"] = if (adsEnabled) admobTestAppId else ""
+            buildConfigField("String", "ADMOB_BANNER_ID", "\"${if (adsEnabled) admobTestBannerId else ""}\"")
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
+            manifestPlaceholders["admobAppId"] = if (adsEnabled) admobAppId else ""
+            buildConfigField("String", "ADMOB_BANNER_ID", "\"${if (adsEnabled) admobBannerId else ""}\"")
         }
     }
 
@@ -88,6 +102,7 @@ android {
     buildFeatures {
         compose = true
         resValues = true
+        buildConfig = true
     }
 
     packaging {
@@ -131,6 +146,11 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
+    if (adsEnabled) {
+        // 배너 광고(gloss.ads=true일 때만): Google Mobile Ads SDK + 동의 창(UMP, 유럽 등 동의가 필요한 지역).
+        implementation("com.google.android.gms:play-services-ads:25.5.0")
+        implementation("com.google.android.ump:user-messaging-platform:4.0.0")
+    }
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")
@@ -144,5 +164,10 @@ gradle.taskGraph.whenReady {
     val needsRelease = allTasks.any { it.project == project && it.name in setOf("packageRelease", "packageReleaseBundle", "signReleaseBundle") }
     if (needsRelease && releaseSigning == null) {
         throw GradleException("Release signing config not found: ${releaseSigningFile.path}")
+    }
+    // 광고를 켠 배포본에 테스트 ID나 빈 ID가 들어가지 않게 막는다.
+    if (needsRelease && adsEnabled && (!admobAppId.startsWith("ca-app-pub-") || !admobBannerId.startsWith("ca-app-pub-") ||
+            admobAppId == admobTestAppId || admobBannerId == admobTestBannerId)) {
+        throw GradleException("gloss.ads=true인 배포 빌드에는 실제 gloss.admob.appId·gloss.admob.bannerId가 필요해요(docs/ads.md)")
     }
 }

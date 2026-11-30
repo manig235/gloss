@@ -31,6 +31,11 @@
             </intent-filter>
         </activity>
 
+        <!-- 배너 광고 앱 ID(build.gradle.kts의 gloss.admob.appId). 광고를 끈 빌드는 빈 값이고 광고 SDK도 없어 쓰이지 않는다. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
+
         <!-- Codex 실행·ChatGPT 로그인 중에만 뜨는 포그라운드 서비스(백그라운드 DNS 차단 회피). codex/CodexService -->
         <service
             android:name=".codex.CodexService"

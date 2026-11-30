@@ -15,6 +15,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.wanted.android.wanted.design.theme.DesignSystemTheme
+import io.github.manig235.gloss.ads.Ads
 import io.github.manig235.gloss.books.bible.BibleBookScreen
 import io.github.manig235.gloss.books.bible.BibleHomeScreen
 import io.github.manig235.gloss.books.bible.BibleReaderScope
@@ -38,6 +39,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         sharedUrl.value = extractUrl(intent)
+        // 광고 빌드만: 동의 확인 → 광고 SDK 시작(광고 없는 기본 빌드는 아무것도 하지 않는다).
+        Ads.start(this)
         setContent {
             DesignSystemTheme {
                 val nav = rememberNavController()

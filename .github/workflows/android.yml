@@ -63,6 +63,9 @@ jobs:
             app/src/main/assets/codex-version.txt
       - name: Unit tests and debug build
         run: ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug
+      # 광고 빌드(기본 꺼짐, docs/ads.md)의 코드가 깨지지 않게 컴파일만 해 본다.
+      - name: Compile ads variant
+        run: ./gradlew --no-daemon --stacktrace -Pgloss.ads=true compileDebugKotlin
       - name: Save reports
         if: always()
         uses: actions/upload-artifact@v7

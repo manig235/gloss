@@ -62,6 +62,8 @@ import io.github.manig235.gloss.home.Caption
 import io.github.manig235.gloss.home.GlossCard
 import io.github.manig235.gloss.home.GlossIcons
 import io.github.manig235.gloss.home.HomeDebug
+import io.github.manig235.gloss.ads.AdPrivacyRow
+import io.github.manig235.gloss.ads.Ads
 import io.github.manig235.gloss.home.NavRow
 import io.github.manig235.gloss.home.ScreenPadding
 import io.github.manig235.gloss.home.SectionGap
@@ -397,6 +399,7 @@ private fun AboutSection() {
             }
             Spacer(Modifier.height(10.dp))
             Caption("영문 기사로 단어를 공부하는 무료 오픈소스 앱이에요. 개발자 서버가 없고, 단어장과 기사는 이 폰에만 저장돼요.")
+            if (Ads.ENABLED) Caption("홈과 단어장 아래에 Google 광고(AdMob)가 나와요. 광고는 기사·단어장 내용을 받지 않아요.")
             Spacer(Modifier.height(6.dp))
             NavRow("오픈소스 라이선스", value = Licenses.APP_LICENSE) { dialog = "license" }
             CardDivider()
@@ -405,6 +408,7 @@ private fun AboutSection() {
             NavRow("소스 코드", value = "GitHub") {
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Licenses.REPO_URL))) }
             }
+            AdPrivacyRow(divider = { CardDivider() })
         }
     }
     when (dialog) {
@@ -413,7 +417,7 @@ private fun AboutSection() {
         }
         "notices" -> InfoDialog("제3자 고지", onDismiss = { dialog = null }) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (n in Licenses.thirdParty) {
+                for (n in Licenses.thirdParty + Ads.notices) {
                     Column {
                         Text(n.name, style = t.body2Bold, color = c.foregroundNeutralPrimary)
                         Text("${n.owner} · ${n.license}", style = t.caption1Regular, color = c.foregroundNeutralSecondary)
