@@ -26,3 +26,6 @@ captures/
 
 .device.lock
 .claude/worktrees/
+
+# 성경 원본 zip(scripts/fetch-bsb.sh가 받음, 커밋 금지)
+/.cache/

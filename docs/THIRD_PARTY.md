@@ -71,3 +71,16 @@ SOFTWARE.
   출처: https://ko.wiktionary.org , https://en.wiktionary.org — 각 항목의 기여자 목록은 해당 위키 문서 기록에 있다.
 - 가공: `scripts/build-dict.py`(표제어마다 뜻 최대 4줄, 한국어 뜻풀이 우선, 없으면 영어판의 한국어 번역).
   발음기호(미국식 우선)와 굴절형→원형(복수형·과거형·과거분사 등)은 영어 위키낱말사전에서 추렸다(`--ipa-forms`).
+
+## 성경 본문 — `app/src/main/assets/bible/` (Berean Standard Bible)
+- 원본: https://bereanbible.com/bsb_usfm.zip (USFM, 66권, 본문·각주 같은 판). **퍼블릭 도메인**(2023-04-30부터, https://berean.bible/terms.htm).
+- 앱에 표시할 권장 출처 문구(`books.json`의 `attribution`):
+  "The Holy Bible, Berean Standard Bible, BSB is produced in cooperation with Bible Hub, Discovery Bible, OpenBible.com, and the Berean Bible Translation Committee. This text of God's Word has been dedicated to the public domain."
+- 만들기: `scripts/fetch-bsb.sh`(zip을 `.cache/bsb/`에 받아 확인 → 빈 임시 디렉터리에 풀기 → `scripts/bsb_convert.py`로 변환·검사). 만든 자산은 커밋한다(빌드에 네트워크 불필요).
+- 모양(자세한 설명은 `scripts/bsb_convert.py` 맨 위):
+  - `books.json` 권 목록(`id` USFM 코드, `en`, `ko` 개역개정 이름, `t` OT/NT, `ch` 장 수, `vc` 장마다 마지막 절, 시편만 `cite: "Psalm"`)·출처 문구.
+  - `text/<코드>.jsonl` 한 줄 = 한 장(1장이 첫 줄). 줄 = 블록 배열: 소제목 `{"h","l"}` / 문단 `{"k","t","v":[[위치,절]],"c","in"}`.
+    시는 연(`\b`로 나뉜 묶음) 하나를 문단 하나로, 줄 사이 `\n`, 줄마다 들여쓰기 `in`.
+  - `notes/<코드>.jsonl` 같은 줄 구조의 각주(블록 번호 `b` + 글자 위치 `o` + 절 `v`). 아직 앱에서 안 쓴다.
+- 본문은 각주·교차 참조·병행 구절(`\r`)을 뺐고, `\add`(번역자가 보탠 말) 등은 표시 없이 글자만 남겼다.
+- 절 31,086개: 표준 31,102개에서 BSB가 본문에 넣지 않은 16절(마 17:21, 행 8:37 등, 각주로만 있음)이 빠진 수.
