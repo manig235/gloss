@@ -2,12 +2,13 @@ import {useEffect, useMemo, useState} from 'react';
 import {Button, ContentBadge, IconButton, Loading, SearchField, Modal, ModalContainer, ModalHeading} from '@montage-ui/core';
 import {IconTrash} from '@montage-ui/icon';
 import {call, control, errorText, type AppState, type CardView} from './api';
+import type {Route} from './App';
 
 /**
  * 단어장: 목록 + CSV 내보내기(엑셀용, UTF-8 BOM) + 단어장 파일 내보내기/가져오기(기기 사이 옮기기, 자동 동기화 없음).
  * 파일 대화상자와 읽기·쓰기는 셸(Electron main)이 하고, 내용은 백엔드가 만든다/합친다.
  */
-export function Vocab({state}: {state: AppState}) {
+export function Vocab({state, go}: {state: AppState; go?: (r: Route) => void}) {
   const [cards, setCards] = useState<CardView[] | null>(null);
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
@@ -28,6 +29,16 @@ export function Vocab({state}: {state: AppState}) {
     try { const r = await control(action); const text = r == null ? null : done(r); if (text) setNotice(text); reload(); }
     catch (e) { setNotice(errorText(e)); }
     finally { setBusy(false); }
+  }
+
+  // 책 카드 "책에서 보기": 지운 소설이면 상세(다시 받기), 그 밖은 그 자리(안드로이드 VocabScreen과 같음).
+  async function openBook(c: CardView) {
+    const b = c.book;
+    if (!b || !go) return;
+    try {
+      const {target} = await call<{target: 'read' | 'detail'}>('books.source', {slug: b.slug, chapter: b.chapter});
+      go(target === 'detail' ? {name: 'book', slug: b.slug} : {name: 'bookRead', slug: b.slug, chapter: b.chapter, paragraph: b.paragraph});
+    } catch (e) { setNotice(errorText(e)); }
   }
 
   return <div className="page vocab">
@@ -53,7 +64,7 @@ export function Vocab({state}: {state: AppState}) {
             </div>
             <p className="vocab-meaning">{c.meaningKo}</p>
             <p className="vocab-sentence">{c.sentence.slice(0, c.answerStart)}<mark>{c.sentence.slice(c.answerStart, c.answerEnd)}</mark>{c.sentence.slice(c.answerEnd)}</p>
-            <p className="vocab-meta">{c.source && <span>{c.source}</span>}<span className={c.isDue ? 'due' : ''}>{c.isDue ? '지금 복습' : `다음 복습 ${c.dueText}`}</span></p>
+            <p className="vocab-meta">{c.source && <span>{c.source}</span>}<span className={c.isDue ? 'due' : ''}>{c.isDue ? '지금 복습' : `다음 복습 ${c.dueText}`}</span>{c.book && go && <button className="link small-link" onClick={() => void openBook(c)}>책에서 보기</button>}</p>
           </div>
           <IconButton aria-label={`${c.lemma} 단어장에서 빼기`} onClick={() => setDoomed(c)}><IconTrash width={18} height={18}/></IconButton>
         </li>)}

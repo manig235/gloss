@@ -13,7 +13,7 @@ export type AppState = {
   codex: {available: boolean; phase: string; detail: string | null};
   analyzer: 'codex' | 'offline';
   auth: AuthState;
-  settings: {model: string | null; homeTab: number; onboardingDone: boolean; skipTopN: number};
+  settings: {model: string | null; homeTab: number; onboardingDone: boolean; skipTopN: number; showBibleNotes: boolean};
   counts: {due: number; vocab: number};
 };
 
@@ -26,8 +26,29 @@ export type ShellState = {
 
 export type ArticleSummary = {id: number; title: string; url: string; sourceId: string; sourceName: string; byline: string | null; publishedAt: number | null; fetchedAt: number; readAt: number | null; paragraphs: number};
 
-export type ParagraphView = {index: number; text: string; state: string; heading: boolean; tokens: number[]; deck: number[]; markers: number[]};
-export type ReaderView = {head: {title: string; sourceName: string; meta: string | null}; article: {id: number; url: string; title: string} | null; paragraphs: ParagraphView[]};
+export type ParagraphView = {index: number; text: string; state: string; heading: boolean; tokens: number[]; deck: number[]; markers: number[]; extra: string | null};
+export type ReaderView = {head: {title: string; sourceName: string; meta: string | null}; article: {id: number; url: string; title: string} | null; book: BookUiView | null; paragraphs: ParagraphView[]};
+
+// ── 책(DesktopBooks.kt) ──
+/** 읽기 화면의 책 덧붙임(공유 BookUi). ord = 책 전체 문단 번호(= ParagraphView.index). */
+export type BookUiView = {
+  slug: string; source: string; title: string; author: string | null; bible: string | null;
+  mode: 'chapter' | 'continuous'; chapter: number | null; chapterLabel: string | null;
+  prev: number | null; next: {index: number; ready: boolean} | null;
+  heads: {ord: number; part: string | null; chapter: string | null}[];
+  labels: [number, string][];
+  moreBelow: boolean; atStart: boolean; waiting: boolean; attribution: string | null;
+};
+export type BookState = 'NONE' | 'DOWNLOADING' | 'IMPORTING' | 'READY' | 'FAILED';
+export type BookRow = {id: number; slug: string; title: string; author: string | null; state: BookState; progress: number; error: string | null; wordCount: number; opened: boolean; mode: 'chapter' | 'continuous'; posChapter: number};
+export type ShelfItem = {slug: string; title: string; author: string; level: number; levelLabel: string; pageUrl: string; book: BookRow | null; status: string | null};
+export type BooksHomeView = {continue: {slug: string; title: string; chapterTitle: string | null; bible: boolean} | null; mine: ShelfItem[]; available: ShelfItem[]};
+export type BookChapterRow = {index: number; title: string; partId: number | null; ready: boolean; read: boolean; words: number};
+export type BookDetailView = {slug: string; title: string; author: string | null; level: number | null; levelLabel: string | null; pageUrl: string | null; inCatalog: boolean; book: BookRow | null; status: string | null; parts: {id: number; title: string}[]; chapters: BookChapterRow[]};
+export type BibleHomeView = {attribution: string; books: {code: string; slug: string; en: string; ko: string; ot: boolean; chapters: number; chapterWord: string; pos: number | null}[]; last: {slug: string; ot: boolean; label: string} | null};
+export type BibleBookView = {code: string; slug: string; en: string; ko: string; chapterWord: string; chapterCount: number; started: boolean; pos: number; chapters: {index: number; read: boolean}[]};
+export type BibleRefView = {code: string; chapter: number; verse: number | null};
+export type BibleNoteView = {block: number; offset: number; label: string; fr: string; segs: {kind: string; text: string; ref: BibleRefView | null}[]};
 
 export type WordInfo = {surface: string; lemma: string; isPhrase: boolean; meaningKo: string; pos: string | null; ipa: string | null; synonyms: string[]; antonyms: string[]; exampleEn: string | null; exampleKo: string | null; hasDetails: boolean};
 export type SaveStatus = 'NotSaved' | 'Created' | 'Existing' | 'Reencountered' | 'Skipped';
@@ -45,7 +66,7 @@ export type PopupView = {
 export type CardView = {
   id: number; answer: string; lemma: string; isPhrase: boolean; meaningKo: string; pos: string | null; ipa: string | null;
   synonyms: string[]; antonyms: string[]; sentence: string; answerStart: number; answerEnd: number; form: string | null;
-  source: string | null; url: string | null; createdAt: number; due: number; dueText: string; isDue: boolean; state: string; reps: number;
+  source: string | null; url: string | null; book: {slug: string; chapter: number; paragraph: number; verse: number | null} | null; createdAt: number; due: number; dueText: string; isDue: boolean; state: string; reps: number;
 };
 
 export type ReviewQuestion = {id: number; before: string; after: string; meaning: string; pos: string | null; form: string | null; source: string | null; targets: string[]; lengths: number[]; first: string};

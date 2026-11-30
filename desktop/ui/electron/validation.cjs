@@ -5,12 +5,18 @@ const ACTIONS = new Set([
   'reader.closePopup', 'reader.add', 'reader.remove', 'reader.retryPopup', 'reader.retryExplain', 'reader.retryParagraph',
   'reader.visible', 'reader.settled', 'vocab.list', 'vocab.delete', 'review.start', 'review.state', 'review.hint',
   'review.submit', 'review.next',
+  // 책(DesktopBooks.kt)
+  'books.home', 'books.detail', 'books.download', 'books.delete', 'books.open', 'books.mode', 'books.chapter', 'books.source',
+  'bible.home', 'bible.book', 'bible.notes', 'bible.locate',
 ]);
 // 셸(main)만 보내는 요청: 파일 내용이 오가거나 기사 담당의 브라우저 창이 쓴다.
 const SHELL_ONLY = new Set(['vocab.csv', 'vocab.export', 'vocab.import', 'articles.add']);
 
 const int = v => Number.isSafeInteger(v) && v >= 0;
 const READER_ID = /^[0-9a-f-]{36}$/;
+// 책 slug: Standard Ebooks 경로("a-a-milne/winnie-the-pooh") 또는 성경 "bsb/GEN". 성경 권 코드: "GEN", "1CO".
+const SLUG = /^[a-z0-9][a-z0-9-]*(\/[A-Za-z0-9][A-Za-z0-9-]*){1,3}$/;
+const BIBLE_CODE = /^[1-3A-Z][A-Z0-9]{2}$/;
 
 function validCall(action, params) {
   if (typeof action !== 'string' || !ACTIONS.has(action)) return false;
@@ -18,7 +24,10 @@ function validCall(action, params) {
   if (JSON.stringify(params).length > 100000) return false;
   if ('id' in params || 'action' in params) return false;
   if ('readerId' in params && (typeof params.readerId !== 'string' || !READER_ID.test(params.readerId))) return false;
-  for (const key of ['paragraph', 'start', 'end', 'offset', 'first', 'last', 'articleId', 'cardId']) if (key in params && !int(params[key])) return false;
+  for (const key of ['paragraph', 'start', 'end', 'offset', 'first', 'last', 'articleId', 'cardId', 'chapter', 'index', 'verse']) if (key in params && !int(params[key])) return false;
+  if ('slug' in params && (typeof params.slug !== 'string' || params.slug.length > 200 || !SLUG.test(params.slug))) return false;
+  if ('code' in params && (typeof params.code !== 'string' || !BIBLE_CODE.test(params.code))) return false;
+  if ('mode' in params && !['chapter', 'continuous'].includes(params.mode)) return false;
   if ('start' in params && 'end' in params && params.end <= params.start) return false;
   if ('typed' in params && (typeof params.typed !== 'string' || params.typed.length > 500)) return false;
   for (const key of ['device', 'phrase', 'giveUp']) if (key in params && typeof params[key] !== 'boolean') return false;
@@ -28,6 +37,7 @@ function validCall(action, params) {
     if ('model' in s && s.model !== null && (typeof s.model !== 'string' || s.model.length > 200)) return false;
     if ('homeTab' in s && ![0, 1].includes(s.homeTab)) return false;
     if ('onboardingDone' in s && typeof s.onboardingDone !== 'boolean') return false;
+    if ('showBibleNotes' in s && typeof s.showBibleNotes !== 'boolean') return false;
   }
   return true;
 }

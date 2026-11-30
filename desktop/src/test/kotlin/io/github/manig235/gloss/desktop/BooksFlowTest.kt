@@ -166,6 +166,18 @@ class BooksFlowTest {
         assertEquals("1장", cont.getString("chapterTitle"))
     }
 
+    /** 받다가 앱이 꺼진 책은 다음 시작 때 "실패(중단됨)" → 서재 "내 책"에 남고 다시 받기를 누를 수 있다. */
+    @Test fun interruptedDownloadFails() {
+        Graph.books.ensureBook("mary-shelley/frankenstein", StandardEbooksSource.SOURCE, "Frankenstein", "Mary Shelley", 3, BookState.DOWNLOADING)
+        controller.close()
+        controller = Controller(AppPaths(tmp.root)) { messages.put(JSONObject(it.toString())) }
+        controller.start()
+        val mine = (call("books.home") as JSONObject).getJSONArray("mine")
+        assertEquals(1, mine.length())
+        assertEquals("FAILED", mine.getJSONObject(0).getJSONObject("book").getString("state"))
+        assertEquals("받지 못했어요 (중단됨)", mine.getJSONObject(0).getString("status"))
+    }
+
     @Test fun novelFlow() {
         val home = call("books.home") as JSONObject
         assertEquals(18, home.getJSONArray("available").length())

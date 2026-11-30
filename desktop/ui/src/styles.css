@@ -184,3 +184,6 @@ mark.answer{background:none;color:var(--brand);font-weight:700;text-decoration:u
 .onboarding-card{width:520px;max-width:100%;background:var(--bg);border-radius:24px;padding:36px;display:flex;flex-direction:column;gap:16px;box-shadow:var(--semantic-elevation-shadow-normal-medium)}
 .onboarding-card img{border-radius:14px}
 .onboarding-card h1{font-size:24px;font-weight:750}
+.small-link{font-size:12px}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:20px;width:100%;max-width:560px;cursor:pointer}
+.switch-row>span{display:flex;flex-direction:column;gap:3px;font-size:15px}

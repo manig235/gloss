@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {Button, Select, Option} from '@montage-ui/core';
+import {Button, Select, Option, Switch} from '@montage-ui/core';
 import {call, control, type AppState} from './api';
 import {Account} from './Account';
 
@@ -33,6 +33,13 @@ export function Settings({state}: {state: AppState}) {
         {state.settings.model && !models.some(m => m.model === state.settings.model) && <Option value={state.settings.model}>{state.settings.model}</Option>}
       </Select>
       {!loggedIn && <p className="muted small">로그인하면 다른 모델도 고를 수 있어요.</p>}
+    </section>
+    <section className="settings-section">
+      <h2>책</h2>
+      <label className="switch-row">
+        <span><strong>성경 각주 표시</strong><span className="muted small">본문에 작은 글자(a, b…)로 표시하고, 누르면 대체 번역·관련 구절을 보여 줘요.</span></span>
+        <Switch checked={state.settings.showBibleNotes !== false} onCheckedChange={v => void call('settings.set', {settings: {showBibleNotes: v}})}/>
+      </label>
     </section>
     <section className="settings-section">
       <h2>정보</h2>
