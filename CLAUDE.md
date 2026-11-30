@@ -20,6 +20,11 @@ source scripts/env.sh                 # JDK 17, Android SDK, Gradle (etl-android
 - `onboarding/`, `home/`, `settings/` 화면.
 - `Graph`(서비스 로케이터), `AppInit`(기능별 초기화 한 줄씩), `Routes`, `MainActivity`(NavHost).
 
+## PC 앱 (`desktop/`, Windows·Mac)
+- Electron + React + 공식 Montage 웹(`@montage-ui/core`) 화면, Kotlin/JVM 백엔드가 `app/`의 플랫폼 독립 코드를 그대로 컴파일(목록: `desktop/build.gradle.kts`의 `shared`). 둘 사이는 stdio JSON.
+- 빌드·점검: `desktop/README.md`, 다음 담당 자리: `desktop/HANDOFF.md`. `source desktop/scripts/env.sh && ./gradlew -p desktop test`.
+- `shared`에 든 파일에는 android.*를 넣지 않는다(안드로이드 전용은 `*Android.kt` 등 따로). DB는 `SqlDb`/`GlossDatabase`, 설정은 `Prefs`, Codex 실행은 `CodexHost`.
+
 ## 규칙
 - UI는 Montage(`com.wanted.android.wanted.design.*`, `DesignSystemTheme.colors/typography`) 컴포넌트·토큰만. Material 컴포넌트를 직접 쓰는 건 Montage에 없는 경우만.
 - JSON은 org.json. 주석은 한국어.

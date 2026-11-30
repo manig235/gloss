@@ -15,14 +15,15 @@
   },
   "dependencies": {
     "@montage-ui/core": "4.4.0",
+    "@montage-ui/icon": "4.4.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "@montage-ui/icon": "4.4.0"
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "electron": "45.5.0",
+    "resedit": "3.1.0",
     "typescript": "5.9.3",
     "vite": "8.4.0"
   }

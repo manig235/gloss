@@ -36,3 +36,4 @@ captures/
 /desktop/ui/node_modules/
 /desktop/ui/dist/
 /desktop/ui/test-results/
+__pycache__/
