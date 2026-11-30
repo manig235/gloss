@@ -117,3 +117,15 @@ object ArticleUrl {
         return !NON_ARTICLE.containsMatchIn(path)
     }
 }
+
+/** 기본 WebView UA에서 WebView 표시를 뺀다. (단위 테스트 대상) */
+internal fun modernUserAgent(ua: String): String =
+    ua.replace("; wv)", ")").replace(Regex("Version/\\d+(\\.\\d+)* "), "")
+
+/** 입력값 → 열 주소. "nytimes.com/..."처럼 scheme이 없으면 https를 붙인다. 주소가 아니면 null. */
+internal fun normalizeInput(raw: String): String? {
+    val s = raw.trim()
+    val found = Regex("https?://\\S+").find(s)?.value
+    val candidate = found ?: if (Regex("^[\\w.-]+\\.[a-z]{2,}(/\\S*)?$", RegexOption.IGNORE_CASE).matches(s)) "https://$s" else return null
+    return candidate.trimEnd('.', ',', ')', '>', '"', '\'').takeIf { hostOf(it) != null }
+}

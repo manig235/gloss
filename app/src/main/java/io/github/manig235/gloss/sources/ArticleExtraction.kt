@@ -1,12 +1,7 @@
 package io.github.manig235.gloss.sources
 
-import android.content.Context
-import android.webkit.WebView
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.coroutines.resume
 
 /** Readability가 뽑은 블록 하나. kind: "p" 문단, "h" 소제목, "li" 목록, "q" 인용. */
 data class Block(val kind: String, val text: String)
@@ -201,23 +196,19 @@ object PaywallDetector {
     }
 }
 
-/** WebView에 Readability.js(+ Gloss 추출 스크립트)를 넣어 본문을 뽑는다. 메인 스레드에서 부른다. */
-class WebExtractor(private val context: Context) {
-    private val script: String by lazy {
-        val assets = context.applicationContext.assets
-        val readability = assets.open("readability/Readability.js").bufferedReader().use { it.readText() }
-        val extract = assets.open("readability/gloss-extract.js").bufferedReader().use { it.readText() }
+/**
+ * 페이지에 넣을 본문 추출 스크립트(Readability.js + gloss-extract.js). 안드로이드는 WebView, PC는 Electron 브라우저 창이
+ * 같은 스크립트를 실행하고, 결과 JSON은 [Extracted.fromJson]으로 읽는다. [open]: 자산 이름 → 내용(안드로이드 assets, PC 클래스패스).
+ */
+object ExtractScript {
+    const val READABILITY = "readability/Readability.js"
+    const val EXTRACT = "readability/gloss-extract.js"
+
+    fun build(open: (String) -> java.io.InputStream): String {
+        val readability = open(READABILITY).bufferedReader().use { it.readText() }
+        val extract = open(EXTRACT).bufferedReader().use { it.readText() }
         val phrases = JSONArray(PaywallDetector.PHRASES).toString()
         // 페이지 전역을 더럽히지 않게 함수 안에서 실행한다.
-        "(function(){\n$readability\n$extract\nreturn __glossExtract($phrases);\n})();"
-    }
-
-    suspend fun extract(webView: WebView): Extracted? {
-        val raw = withTimeoutOrNull(10_000) {
-            suspendCancellableCoroutine { cont ->
-                webView.evaluateJavascript(script) { result -> if (cont.isActive) cont.resume(result) }
-            }
-        }
-        return Extracted.fromJson(raw)
+        return "(function(){\n$readability\n$extract\nreturn __glossExtract($phrases);\n})();"
     }
 }

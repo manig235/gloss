@@ -20,7 +20,8 @@ val shared = mapOf(
     "reader" to listOf("ArticleContent", "ReaderContent", "ReaderSession", "ReaderText"),
     "review" to listOf("AnswerCheck", "DueFormat", "Fsrs", "Reencounter", "ReviewRepo", "WordSlots"),
     "settings" to listOf("GlossSettings"),
-    "sources" to listOf("SourceCatalog", "TextUtil"),
+    "sources" to listOf("ArticleExtraction", "FaviconLinks", "RssFetcher", "SourceCatalog", "SourcesPlatform", "TextUtil", "TodayRepository"),
+    "home" to listOf("HomeLogic"),
     "update" to listOf("UpdateLogic"),
     "vocab" to listOf("CardForms", "VocabCsv", "VocabFile"),
     // 책: 저장·모델·받기(EPUB)·읽기 내용. Compose 꾸밈은 안드로이드 BookDecorations.kt, 플랫폼 초기화는 BooksAndroid.kt.
@@ -37,6 +38,8 @@ val sharedTests = mapOf(
     "vocab" to listOf("VocabCsvTest", "VocabCsvGuardTest", "VocabFileTest"),
     "books" to listOf("BookTextTest", "EpubParserTest", "ReadingProgressTest"),
     "books/bible" to listOf("BibleNotesTest", "BibleTextTest"),
+    "sources" to listOf("ExtractionTest", "RssFetcherTest", "TodayPickerTest"),
+    "home" to listOf("HomeLogicTest"),
 )
 
 kotlin {
@@ -61,14 +64,18 @@ sourceSets.main {
     resources.srcDir("../app/src/main/resources")
     resources.srcDir("../app/src/main/assets")
 }
+// 공유 단위 테스트의 자료(RSS 예시 피드 등).
+sourceSets.test { resources.srcDir("../app/src/test/resources") }
 tasks.processResources {
-    // assets 중 사전·성경(bible/, Bible.init이 클래스패스에서 읽는다). Readability·인증서는 각 담당이 필요할 때 넣는다.
-    exclude("readability/**", "cacert.pem", "codex-version.txt")
+    // assets 중 사전·성경(bible/, Bible.init이 클래스패스에서 읽는다)·Readability(앱 안 브라우저 본문 추출). 인증서는 넣지 않는다.
+    exclude("cacert.pem", "codex-version.txt")
 }
 
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.1")
     implementation("org.json:json:20240303")
+    // RSS 파서(XmlPullParser): 안드로이드 기기·단위 테스트와 같은 kxml2.
+    implementation("net.sf.kxml:kxml2:2.3.0")
     implementation("org.xerial:sqlite-jdbc:3.46.1.3")
     // EPUB 파싱(EpubParser)의 XmlPullParser — 안드로이드 기기·단위 테스트와 같은 kxml2.
     implementation("net.sf.kxml:kxml2:2.3.0")

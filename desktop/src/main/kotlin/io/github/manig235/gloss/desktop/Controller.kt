@@ -53,6 +53,7 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
     val readers = ReaderHub(main) { name, data -> event(name, data) }
     private val books = DesktopBooks(paths, readers) { name, data -> event(name, data) }
     private val review = DesktopReview()
+    private val articles = DesktopArticles(paths)
 
     fun start() {
         Graph.install(db, settings)
@@ -117,6 +118,7 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
         "review.hint" -> review.hint()
         "review.submit" -> review.submit(c.optString("typed"), c.optBoolean("giveUp"))
         "review.next" -> review.next()
+        in DesktopArticles.ACTIONS -> articles.dispatch(action, c)
         else -> when {
             action.startsWith("reader.") -> readers.command(action, c)
             action.startsWith("books.") || action.startsWith("bible.") -> books.command(action, c)

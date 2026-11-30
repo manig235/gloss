@@ -4,6 +4,7 @@ import {IconChevronRight} from '@montage-ui/icon';
 import {call, errorText, type AppState, type ArticleSummary} from './api';
 import type {Route} from './App';
 import {BooksTab} from './Books';
+import {TodayArticles} from './Articles';
 
 type HomeData = {due: number; vocab: number; articles: ArticleSummary[]};
 
@@ -45,13 +46,8 @@ export function Home({state, go}: {state: AppState; go: (r: Route) => void}) {
     {error && <p className="error-text" role="alert">{error}</p>}
 
     {tab === 'articles' ? <>
-      <section className="home-section">
-        <h2>오늘의 기사</h2>
-        {/* 기사 담당: 매체·RSS(오늘의 기사 대표 1편 + 후보)와 앱 안 브라우저 열기를 여기에 붙인다(desktop/HANDOFF.md). */}
-        <div className="placeholder-card">
-          <p>매체를 고르면 매일 아침 기사가 여기에 와요. PC에서는 다음 업데이트에서 열려요.</p>
-        </div>
-      </section>
+      {/* 오늘의 기사(공식 RSS) + 직접 골라 읽기(링크 붙여넣기·매체 홈) — Articles.tsx */}
+      <TodayArticles go={go}/>
       <section className="home-section">
         <h2>읽은 기사</h2>
         <ul className="article-list">

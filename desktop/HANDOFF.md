@@ -16,7 +16,8 @@
 | 읽기 | 안드로이드와 같은 `ReaderSession`: 단어 누르기 팝업, 끌어서 숙어, 문장 끝 점/빈 곳 → 문장 해설, 단어장에 추가/빼기, 단어장 단어 밑줄, 다시 만남 | `BridgeFlowTest`, `npm run smoke` 화면 |
 | 단어장 | 목록·검색·빼기, CSV(UTF-8 BOM), 단어장 파일 내보내기/가져오기(`vocab/VocabFile.kt`, 더 최근 복습 상태가 이김) | `VocabFileTest`, `BridgeFlowTest` |
 | 복습 | 단어마다 입력칸(`ui/src/wordSlots.ts` = `review/WordSlots.kt`), 힌트·모르겠어요·오타·빠른 정답, FSRS, 20분 안 다시 | `wordSlots.test.mjs`, `BridgeFlowTest`, smoke |
-| 설정 | 로그인/로그아웃, 모델(자동 + 계정 모델 목록) | smoke 화면 |
+| 설정 | 로그인/로그아웃, 모델(자동 + 계정 모델 목록), 읽을 매체·공통 주제·매체별 주제 | smoke 화면 |
+| 기사(2단계) | 첫 실행 매체(파비콘 실행 시 받기)·주제, 오늘의 기사(공식 RSS, 안드로이드 `TodayRepository` 그대로), 링크 붙여넣기, 매체 홈 둘러보기, 앱 안 브라우저(매체별 영구 partition, 숨김 추출 → 유료 벽이면 창+로그인) | `ArticlesFlowTest`(`GLOSS_LIVE=1`이면 실제 BBC RSS·오늘의 기사·파비콘), `articles.test.cjs`, smoke(가짜 기사 사이트로 추출·구독 벽·쿠키 유지; `GLOSS_SMOKE_LIVE=1`이면 실제 Guardian/BBC 기사·BBC 홈 둘러보기) |
 | 업데이트 확인 | GitHub releases에서 `windows-v*`/`mac-v*` 태그의 정확한 자산만(안드로이드 Latest 안 씀), 홈 배너 → 브라우저로 받기 | `shell.test.cjs` |
 | Windows ZIP | Electron+아이콘/버전 정보, Temurin JRE 17, Codex, lib, 라이선스, SHA256SUMS | `package_windows.py` + `verify_package.py`, ZIP의 UI·lib로 smoke(Linux JVM) |
 
@@ -56,7 +57,10 @@ desktop/
 
 - 앱: `app.state`(알림 `state`로도 옴), `settings.set {settings:{model|homeTab|onboardingDone}}`, `models.list`
 - 로그인: `auth.login {device}`, `auth.cancel`, `auth.logout`, `auth.reopen` — JVM이 `{"type":"openUrl"}`을 보내면 셸이 auth.openai.com만 연다
-- 기사: `home`, `articles.list`, `articles.sample`, **`articles.add`(셸 전용)**
+- 기사: `home`, `articles.list`, `articles.sample`, `sources.state`, `sources.set {selected?, topics?, override?:{sourceId, topics|null}}`,
+  `sources.favicon {sourceId}`(data: 주소), `today {refresh?, cachedOnly?}`; **셸 전용** `articles.add`, `articles.resolve {url|sourceId}`,
+  `articles.script`, `articles.extracted {json, here, target, auto}`. 렌더러 → 셸 control: `openArticle(붙여 넣은 글)`, `openSource(id)`,
+  `browser(extract|login|back|reload|retry|show|external|close)`. 알림: `browser`(앱 안 브라우저 상태)
 - 읽기: `reader.open {articleId}` → `{id}`; 이후 `readerId`와 함께 `reader.word {paragraph,start,end,phrase}`, `reader.sentence {paragraph,offset}`,
   `reader.marker {paragraph,start,end}`, `reader.add`, `reader.remove`, `reader.closePopup`, `reader.retryPopup`, `reader.retryExplain`,
   `reader.retryParagraph`, `reader.visible/settled {first,last}`, `reader.close`. 알림: `reader.ui`, `reader.popup`
@@ -65,18 +69,17 @@ desktop/
 
 ## 다음 담당이 붙일 곳
 
-### 기사(매체·RSS·앱 안 브라우저 로그인 + Readability)
+### 기사 — 2단계에서 붙임(어디를 보면 되는지)
 
-- 공유 코드: `sources/SourceCatalog.kt`·`TextUtil.kt`는 이미 PC에 들어 있다. `RssFetcher.kt`(android.util.Xml, Log)와
-  `TodayRepository.kt`(Log, Graph.app)는 안드로이드 의존을 떼어 `shared`에 넣는다(EpubParser처럼 XmlPullParser를 주입받게; PC는 kxml2).
-  `ArticleExtraction.kt`의 WebView 부분은 안드로이드 전용으로 두고, Readability 스크립트는 `app/src/main/assets/readability/`를 같이 쓴다.
-- 앱 안 브라우저: Electron `BrowserWindow`를 **매체별 영구 partition**(예: `persist:source-nyt`)으로 열고(로그인 유지), 본문 창에만 Readability를
-  주입해 결과를 셸(main.cjs)에서 `request('articles.add', {url, title, sourceId, byline, publishedAt, paragraphs})`로 저장 → 돌아온 id로
-  렌더러에 `{name:'reader', articleId}` 이동을 알린다. 앱 화면 세션(defaultSession)은 네트워크를 막아 두었으니 브라우저는 다른 partition을 쓴다.
-  영민이 `ui/electron/etl-login.cjs`(격리 세션·sandbox·허용 호스트)가 참고 구현.
-- 화면: `ui/src/Home.tsx`의 "오늘의 기사" 자리(주석 있음), 첫 실행 `Onboarding.tsx`에 매체·주제 단계를 더한다(PC는 알림 단계 없음).
-  Controller에 `today.*`/`sources.*` 동작을 더하고 `validation.cjs` 허용 목록에도 넣는다.
-- 기사 열기 뒤 읽기는 이미 된다(`reader.open {articleId}`).
+- 공유: `RssFetcher`·`TodayRepository`·`ArticleExtraction`(정리·유료 벽 판정·`ExtractScript`)·`FaviconLinks`·`HomeLogic`이 `shared`에 있다.
+  플랫폼 기능은 `sources/SourcesPlatform`(XmlPullParser·로그·폴더) 주입: 안드로이드 `SourcesAndroid.kt`(AppInit 한 줄), PC `DesktopArticles` 생성자.
+  WebView 부분은 `WebExtractor.kt`(안드로이드 전용). Readability·gloss-extract.js는 `app/src/main/assets/readability/`를 PC도 클래스패스로 쓴다.
+- 백엔드: `DesktopArticles.kt`(Controller dispatch 한 줄). 판정·저장 주소 규칙은 안드로이드 `ArticleLoadScreen`의 attempt/save와 같다.
+- 셸: `ui/electron/browser.cjs` — BaseWindow = 도구 막대(`dist/browser.html`, `browser-preload.cjs`) + 사이트(`persist:source-<id>`, sandbox, preload 없음).
+  처음엔 숨긴 채 열어 자동 추출(0.7·2.5초 뒤, 최대 20초), 안 되면 창을 보여 주고 PAYWALL/NOT_ARTICLE/SLOW 안내. 로그인 뒤 기사로 돌아오면 자동 재추출.
+  SSO 팝업은 같은 세션의 작은 창으로 허용, 다운로드·권한·http(s) 밖 스킴은 막는다. UA에서 Electron·앱 표시를 뺀다.
+- 화면: `Articles.tsx`(홈의 오늘의 기사·직접 골라 읽기·가져오는 중 안내), `SourcePicker.tsx`, `ArticleSettings.tsx`, `Onboarding.tsx`, `src/browser/`.
+- **못 해 본 것**: 실제 유료 매체 계정 로그인(NYT 로그인 페이지·SSO 팝업), Windows·Mac에서 BaseWindow 모양, 매체 사이트의 쿠키 동의 창.
 
 ### 책(Standard Ebooks 받기, 성경) — 2단계에서 붙임
 

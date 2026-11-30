@@ -157,7 +157,7 @@ class ExtractionTest {
             <link rel="mask-icon" href="/mask.png">
             <link rel="stylesheet" href="/a.css">
             </head><body><link rel="icon" href="/late.png"></body></html>"""
-        val links = FaviconLoader.iconLinks(html, "https://www.example.com/news")
+        val links = FaviconLinks.iconLinks(html, "https://www.example.com/news")
         assertEquals(
             listOf(
                 "https://www.example.com/apple-180.png",

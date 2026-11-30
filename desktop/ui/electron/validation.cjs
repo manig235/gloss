@@ -8,9 +8,11 @@ const ACTIONS = new Set([
   // 책(DesktopBooks.kt)
   'books.home', 'books.detail', 'books.download', 'books.delete', 'books.open', 'books.mode', 'books.chapter', 'books.source',
   'bible.home', 'bible.book', 'bible.notes', 'bible.locate',
+  // 기사: 매체·주제 설정, 오늘의 기사(공식 RSS), 파비콘
+  'sources.state', 'sources.set', 'sources.favicon', 'today',
 ]);
 // 셸(main)만 보내는 요청: 파일 내용이 오가거나 기사 담당의 브라우저 창이 쓴다.
-const SHELL_ONLY = new Set(['vocab.csv', 'vocab.export', 'vocab.import', 'articles.add']);
+const SHELL_ONLY = new Set(['vocab.csv', 'vocab.export', 'vocab.import', 'articles.add', 'articles.resolve', 'articles.script', 'articles.extracted']);
 
 const int = v => Number.isSafeInteger(v) && v >= 0;
 const READER_ID = /^[0-9a-f-]{36}$/;
@@ -39,7 +41,37 @@ function validCall(action, params) {
     if ('onboardingDone' in s && typeof s.onboardingDone !== 'boolean') return false;
     if ('showBibleNotes' in s && typeof s.showBibleNotes !== 'boolean') return false;
   }
+  if (!validArticles(action, params)) return false;
   return true;
+}
+
+const ID = /^[a-z0-9-]{1,40}$/;
+const idList = v => Array.isArray(v) && v.length <= 40 && v.every(x => typeof x === 'string' && ID.test(x));
+
+/** 기사 요청의 값 모양. */
+function validArticles(action, params) {
+  if ('sourceId' in params && (typeof params.sourceId !== 'string' || !ID.test(params.sourceId))) return false;
+  for (const key of ['refresh', 'cachedOnly']) if (key in params && typeof params[key] !== 'boolean') return false;
+  if (action === 'sources.favicon' && !('sourceId' in params)) return false;
+  if (action === 'sources.set') {
+    if ('selected' in params && !idList(params.selected)) return false;
+    if ('topics' in params && !idList(params.topics)) return false;
+    if ('override' in params) {
+      const o = params.override;
+      if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.sourceId !== 'string' || !ID.test(o.sourceId)) return false;
+      if (o.topics !== null && !idList(o.topics)) return false;
+    }
+  }
+  return true;
+}
+
+/** 렌더러 → 셸 기사 동작(앱 안 브라우저): 붙여 넣은 글(주소 확인은 백엔드), 매체 홈, 브라우저 버튼. */
+const BROWSER_ACTS = new Set(['extract', 'login', 'back', 'reload', 'retry', 'show', 'external', 'close']);
+function validArticleControl(action, value) {
+  if (action === 'openArticle') return typeof value === 'string' && value.trim().length > 0 && value.length <= 4000;
+  if (action === 'openSource') return typeof value === 'string' && ID.test(value);
+  if (action === 'browser') return BROWSER_ACTS.has(value);
+  return false;
 }
 
 /** 로그인 주소는 OpenAI 인증 서버(https)만 연다. */
@@ -54,4 +86,4 @@ function isExternalLink(value) {
   try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; }
 }
 
-module.exports = {validCall, isAuthLink, isExternalLink, ACTIONS, SHELL_ONLY};
+module.exports = {validCall, validArticleControl, isAuthLink, isExternalLink, ACTIONS, SHELL_ONLY};
