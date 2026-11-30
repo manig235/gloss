@@ -15,6 +15,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.wanted.android.wanted.design.theme.DesignSystemTheme
+import io.github.manig235.gloss.books.BiblePlaceholderScreen
+import io.github.manig235.gloss.books.BookDetailScreen
+import io.github.manig235.gloss.books.BookReaderScreen
 import io.github.manig235.gloss.home.HomeScreen
 import io.github.manig235.gloss.onboarding.OnboardingScreen
 import io.github.manig235.gloss.reader.ReaderScreen
@@ -79,6 +82,9 @@ private fun GlossNavHost(nav: NavHostController) {
                 onReview = { nav.navigate(Routes.REVIEW) },
                 onVocab = { nav.navigate(Routes.VOCAB) },
                 onSettings = { nav.navigate(Routes.SETTINGS) },
+                onOpenBook = { slug -> nav.navigate(Routes.book(slug)) },
+                onReadBook = { slug -> nav.navigate(Routes.bookRead(slug)) },
+                onBible = { nav.navigate(Routes.BIBLE) },
             )
         }
         composable(
@@ -99,7 +105,41 @@ private fun GlossNavHost(nav: NavHostController) {
             ReaderScreen(articleId = entry.arguments!!.getLong("articleId"), onBack = { nav.popBackStack() })
         }
         composable(Routes.REVIEW) { ReviewScreen(onBack = { nav.popBackStack() }) }
-        composable(Routes.VOCAB) { VocabScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.VOCAB) {
+            VocabScreen(
+                onBack = { nav.popBackStack() },
+                onOpenBookAt = { slug, chapter, paragraph -> nav.navigate(Routes.bookRead(slug, chapter, paragraph)) },
+                onOpenBookDetail = { slug -> nav.navigate(Routes.book(slug)) },
+            )
+        }
+        composable(
+            Routes.BOOK,
+            arguments = listOf(navArgument("slug") { type = NavType.StringType }),
+        ) { entry ->
+            BookDetailScreen(
+                slug = entry.arguments?.getString("slug").orEmpty(),
+                onBack = { nav.popBackStack() },
+                onRead = { slug, chapter -> nav.navigate(Routes.bookRead(slug, chapter)) },
+            )
+        }
+        composable(
+            Routes.BOOK_READ,
+            arguments = listOf(
+                navArgument("slug") { type = NavType.StringType },
+                navArgument("chapter") { type = NavType.IntType; defaultValue = -1 },
+                navArgument("para") { type = NavType.IntType; defaultValue = -1 },
+            ),
+        ) { entry ->
+            val args = entry.arguments
+            BookReaderScreen(
+                slug = args?.getString("slug").orEmpty(),
+                chapter = args?.getInt("chapter")?.takeIf { it >= 0 },
+                paragraph = args?.getInt("para")?.takeIf { it >= 0 },
+                onBack = { nav.popBackStack() },
+                onToc = { slug -> nav.navigate(Routes.book(slug)) { launchSingleTop = true } },
+            )
+        }
+        composable(Routes.BIBLE) { BiblePlaceholderScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.SETTINGS) { SettingsScreen(onBack = { nav.popBackStack() }, onVocab = { nav.navigate(Routes.VOCAB) }) }
     }
 }

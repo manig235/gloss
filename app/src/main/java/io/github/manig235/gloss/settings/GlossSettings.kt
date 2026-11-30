@@ -59,6 +59,11 @@ class GlossSettings(context: Context) {
         get() = p.getInt("skip_top_n", 2000)
         set(v) = edit { putInt("skip_top_n", v) }
 
+    /** 홈 위 전환 탭: 0 = 기사, 1 = 책. 마지막으로 본 탭을 기억한다. */
+    var homeTab: Int
+        get() = p.getInt("home_tab", 0)
+        set(v) = edit { putInt("home_tab", v) }
+
     private inline fun edit(f: android.content.SharedPreferences.Editor.() -> Unit) {
         p.edit().apply(f).apply()
         _version.value++

@@ -92,7 +92,12 @@ private enum class Sort(val label: String) { RECENT("최근 저장"), DUE("복�
  * 위 오른쪽: 공유(카카오톡 등 공유 창), CSV 내보내기(SAF로 파일 위치 선택, UTF-8 BOM).
  */
 @Composable
-fun VocabScreen(onBack: () -> Unit) {
+fun VocabScreen(
+    onBack: () -> Unit,
+    /** 책 카드의 출처 열기: 받은 책이면 그 장·문단, 지운 책이면 상세(다시 받기). */
+    onOpenBookAt: (slug: String, chapter: Int, paragraph: Int) -> Unit = { _, _, _ -> },
+    onOpenBookDetail: (slug: String) -> Unit = {},
+) {
     val c = DesignSystemTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -136,6 +141,16 @@ fun VocabScreen(onBack: () -> Unit) {
             CardDetail(
                 card = selected,
                 onBack = { selectedId = null },
+                onOpenSource = { src ->
+                    scope.launch {
+                        val ready = withContext(Dispatchers.IO) {
+                            Graph.books.bySlug(src.book)?.let { b -> Graph.books.chapters(b.id).any { it.index == src.chapter && it.ready } } == true
+                        }
+                        // 지운 소설이면 상세(다시 받기). 그 밖(받은 책, 성경처럼 처음 열 때 만드는 장)은 그 자리를 연다.
+                        if (!ready && io.github.manig235.gloss.books.BookCatalog.byPath(src.book) != null) onOpenBookDetail(src.book)
+                        else onOpenBookAt(src.book, src.chapter, src.paragraph)
+                    }
+                },
                 onDelete = {
                     val id = selected.id
                     selectedId = null
@@ -290,7 +305,7 @@ private fun EmptyList(title: String, body: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CardDetail(card: Card, onBack: () -> Unit, onDelete: () -> Unit) {
+private fun CardDetail(card: Card, onBack: () -> Unit, onDelete: () -> Unit, onOpenSource: (io.github.manig235.gloss.data.CardSource) -> Unit) {
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
     val context = LocalContext.current
@@ -328,13 +343,25 @@ private fun CardDetail(card: Card, onBack: () -> Unit, onDelete: () -> Unit) {
                 Text("기사에서는 '${card.answer}' 형태로 나왔어요", style = t.label1Regular, color = c.foregroundNeutralTertiary, modifier = Modifier.padding(top = 4.dp))
             }
 
-            Section("기사 문장")
+            Section(if (card.source != null) "책 문장" else "기사 문장")
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.backgroundNeutralSecondary).padding(18.dp)) {
                 Text(
                     highlighted(card.sentence, card.answerStart, card.answerEnd, SpanStyle(color = c.foregroundBrandPrimary, fontWeight = FontWeight.Bold)),
                     style = t.body1ReadingRegular, color = c.foregroundNeutralPrimary,
                 )
-                if (!card.articleTitle.isNullOrBlank() || !card.articleUrl.isNullOrBlank()) {
+                val src = card.source
+                if (src != null) {
+                    // 책 카드: "Alice · 3장", 누르면 앱 안 읽기 화면에서 그 자리.
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            src.label,
+                            style = t.caption1Medium, color = c.foregroundNeutralTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        WantedTextButton(text = "책에서 보기", onClick = { onOpenSource(src) })
+                    }
+                } else if (!card.articleTitle.isNullOrBlank() || !card.articleUrl.isNullOrBlank()) {
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(

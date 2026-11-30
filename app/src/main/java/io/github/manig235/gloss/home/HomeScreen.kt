@@ -53,6 +53,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.wanted.android.wanted.design.actions.button.textbutton.WantedTextButton
 import com.wanted.android.wanted.design.input.textinput.textfield.WantedTextField
+import com.wanted.android.wanted.design.input.segmentedcontrol.WantedSegmentedControl
+import com.wanted.android.wanted.design.input.segmentedcontrol.WantedSegmentedDefaults
+import io.github.manig235.gloss.books.booksTab
 import com.wanted.android.wanted.design.loading.pulltorefresh.WantedPullToRefreshBox
 import com.wanted.android.wanted.design.loading.skeleton.WantedSkeletonRectangle
 import com.wanted.android.wanted.design.navigations.topbar.WantedTopAppBarIconButton
@@ -88,7 +91,16 @@ private sealed interface TodayUi {
  * 숫자(복습 수·최근 기사)는 DB 버전 흐름을 관찰해서 다시 읽는다.
  */
 @Composable
-fun HomeScreen(onOpenArticle: (Long) -> Unit, onOpenUrl: (String) -> Unit, onReview: () -> Unit, onVocab: () -> Unit, onSettings: () -> Unit) {
+fun HomeScreen(
+    onOpenArticle: (Long) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onReview: () -> Unit,
+    onVocab: () -> Unit,
+    onSettings: () -> Unit,
+    onOpenBook: (String) -> Unit = {},
+    onReadBook: (String) -> Unit = {},
+    onBible: () -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val c = DesignSystemTheme.colors
@@ -138,16 +150,39 @@ fun HomeScreen(onOpenArticle: (Long) -> Unit, onOpenUrl: (String) -> Unit, onRev
     LaunchedEffect(Unit) { UpdateChecker.maybeCheckOnStart(context) }
 
     var pasteOpen by remember { mutableStateOf(false) }
+    // 위 전환 탭 [기사 | 책]. 마지막 탭을 기억한다.
+    var tab by remember { mutableIntStateOf(Graph.settings.homeTab) }
+    val books by io.github.manig235.gloss.books.rememberBooksHome(resumeTick)
     val openArticle: (Article) -> Unit = { a -> if (a.id > 0) onOpenArticle(a.id) else onOpenUrl(a.url) }
 
     Box(Modifier.fillMaxSize().background(c.backgroundNeutralPrimary)) {
-        WantedPullToRefreshBox(isRefreshing = refreshing, onRefresh = ::refresh, modifier = Modifier.fillMaxSize()) {
+        WantedPullToRefreshBox(isRefreshing = refreshing && tab == 0, onRefresh = { if (tab == 0) refresh() }, modifier = Modifier.fillMaxSize()) {
             val bars = WindowInsets.systemBars.asPaddingValues()
             LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = bars.calculateTopPadding(), bottom = bars.calculateBottomPadding() + 32.dp),
             ) {
                 item("header") { Header(onVocab = onVocab, onSettings = onSettings) }
+                item("tabs") {
+                    WantedSegmentedControl(
+                        listOf("기사", "책"),
+                        tab,
+                        Modifier.fillMaxWidth().padding(horizontal = ScreenPadding),
+                        WantedSegmentedDefaults.SegmentedSize.Medium,
+                        { tab = it; Graph.settings.homeTab = it },
+                    )
+                    Spacer(Modifier.height(20.dp))
+                }
+                if (tab == 1) {
+                    item("review-books") {
+                        if (due > 0) {
+                            ReviewCard(due, onReview, Modifier.padding(horizontal = ScreenPadding))
+                            Spacer(Modifier.height(SectionGap))
+                        }
+                    }
+                    booksTab(books, onDetail = onOpenBook, onRead = onReadBook, onBible = onBible)
+                    return@LazyColumn
+                }
                 item("review") {
                     ReviewCard(due, onReview, Modifier.padding(horizontal = ScreenPadding))
                     Spacer(Modifier.height(SectionGap))
