@@ -58,6 +58,12 @@ class VocabStore(private val db: GlossDatabase) {
         if (n > 0) db.bumpCards()
     }
 
+    /** 카드 전체를 바꾼다(단어장 파일 가져오기에서 더 새 복습 상태로 덮을 때). */
+    fun replace(card: Card) {
+        db.update("cards", values(card), "id=?", card.id)
+        db.bumpCards()
+    }
+
     /** 단어장 정리: 조건에 맞는 lemma의 카드를 지운다(기능어 정리 등). 지운 수. */
     fun deleteWhereLemma(predicate: (String) -> Boolean): Int {
         val doomed = lemmas().filter(predicate)

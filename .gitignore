@@ -29,3 +29,10 @@ captures/
 
 # 성경 원본 zip(scripts/fetch-bsb.sh가 받음, 커밋 금지)
 /.cache/
+
+# PC 앱(desktop/): 받은 Codex·JRE·Electron·빌드 결과는 커밋하지 않는다
+/desktop/runtime/
+/desktop/dist/
+/desktop/ui/node_modules/
+/desktop/ui/dist/
+/desktop/ui/test-results/

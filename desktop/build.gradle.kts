@@ -1,0 +1,105 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
+plugins {
+    kotlin("jvm") version "2.3.20"
+    application
+}
+
+group = "io.github.manig235.gloss"
+// UI(desktop/ui/package.json)와 같은 버전. 배포 태그는 windows-v{버전}/mac-v{버전}.
+version = "0.1.0"
+
+// 안드로이드 앱(../app)의 플랫폼 독립 코드를 그대로 컴파일한다. 여기 넣은 파일에 android.* 의존이 생기면 PC 빌드가 깨지니
+// 안드로이드 쪽을 따로 떼어 낸다(예: GraphAndroid.kt, CodexAndroid.kt, DictionaryAndroid.kt, AndroidPrefs.kt).
+val shared = mapOf(
+    "" to listOf("Graph"),
+    "ai" to listOf("Analyzer", "AnalysisProtocol", "AnalysisQueue", "CodexAnalyzer", "FakeAnalyzer", "JsonRepair", "SentenceSplitter", "WordFrequency"),
+    "codex" to listOf("AppServerClient", "ChatGptAuthManager", "ChatGptCredentials", "ChatGptOAuth", "CodexConfig", "CodexHost", "CodexLog", "CodexRuntime", "LogRedact", "ModelCatalog"),
+    "data" to listOf("AnalysisStore", "ArticleStore", "DocKey", "GlossSchema", "Models", "SqlDb", "VocabStore"),
+    "dict" to listOf("Dictionary", "Stopwords"),
+    "reader" to listOf("ArticleContent", "ReaderContent", "ReaderSession", "ReaderText"),
+    "review" to listOf("AnswerCheck", "DueFormat", "Fsrs", "Reencounter", "ReviewRepo", "WordSlots"),
+    "settings" to listOf("GlossSettings"),
+    "sources" to listOf("SourceCatalog", "TextUtil"),
+    "update" to listOf("UpdateLogic"),
+    "vocab" to listOf("CardForms", "VocabCsv", "VocabFile"),
+    // 책: 저장·모델만(읽기 화면 내용 BookReaderContent·BookSources는 Compose 의존을 떼어 낸 뒤 책 담당이 넣는다).
+    "books" to listOf("BookCatalog", "BookModels", "BookStore", "BookText", "ReadingProgress"),
+)
+// 안드로이드 단위 테스트 중 플랫폼 독립인 것도 PC에서 같이 돌린다(같은 로직을 PC 빌드로 한 번 더 확인).
+val sharedTests = mapOf(
+    "ai" to listOf("AnalysisProtocolTest", "SentenceSplitterTest", "WordFrequencyTest"),
+    "codex" to listOf("ModelCatalogTest"),
+    "data" to listOf("DocKeyTest", "GlossSchemaTest"),
+    "reader" to listOf("ReaderTextTest"),
+    "review" to listOf("AnswerCheckTest", "DueFormatTest", "FsrsTest", "WordSlotsTest"),
+    "vocab" to listOf("VocabCsvTest", "VocabCsvGuardTest", "VocabFileTest"),
+)
+
+kotlin {
+    jvmToolchain(17)
+    sourceSets.main {
+        kotlin.srcDir("../app/src/main/java")
+        kotlin.include("io/github/manig235/gloss/desktop/**")
+        shared.forEach { (pkg, files) -> files.forEach { kotlin.include("io/github/manig235/gloss/${if (pkg.isEmpty()) "" else "$pkg/"}$it.kt") } }
+        // 안드로이드 debug의 샘플 기사(직접 쓴 가상 뉴스)와 그 분석기: 로그인 전에도 읽기 화면을 그대로 써 볼 수 있게.
+        kotlin.srcDir("../app/src/debug/java")
+        kotlin.include("io/github/manig235/gloss/reader/SampleArticle.kt")
+    }
+    sourceSets.test {
+        kotlin.srcDir("../app/src/test/java")
+        kotlin.include("io/github/manig235/gloss/desktop/**")
+        sharedTests.forEach { (pkg, files) -> files.forEach { kotlin.include("io/github/manig235/gloss/$pkg/$it.kt") } }
+    }
+}
+
+sourceSets.main {
+    // 흔한 단어 목록(WordFrequency)과 폰 안 사전(dict/)을 안드로이드와 같은 파일로 클래스패스에 싣는다.
+    resources.srcDir("../app/src/main/resources")
+    resources.srcDir("../app/src/main/assets")
+}
+tasks.processResources {
+    // assets 중 사전만(성경·Readability·인증서는 각 담당이 필요할 때 넣는다).
+    exclude("bible/**", "readability/**", "cacert.pem", "codex-version.txt")
+}
+
+dependencies {
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.1")
+    implementation("org.json:json:20240303")
+    implementation("org.xerial:sqlite-jdbc:3.46.1.3")
+    // Windows DPAPI(로그인 토큰 암호화). 다른 OS에서는 불리지 않는다.
+    implementation("net.java.dev.jna:jna-platform:5.17.0")
+    testImplementation(kotlin("test-junit"))
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")
+}
+
+application { mainClass.set("io.github.manig235.gloss.desktop.BridgeMainKt") }
+
+tasks.jar {
+    manifest { attributes("Implementation-Title" to "Gloss", "Implementation-Version" to project.version) }
+}
+
+// Linux에서도 만든다: Windows ZIP·Mac 앱은 jpackage 없이 이 lib 폴더 + 동봉 JRE로 조립한다.
+val runtimeArtifactGroups = providers.provider {
+    configurations.runtimeClasspath.get().incoming.artifacts.artifacts.associate {
+        it.file to (it.id.componentIdentifier as? ModuleComponentIdentifier)?.group
+    }
+}
+tasks.register<Sync>("stageLib") {
+    description = "UI 셸이 실행할 jar와 의존성을 build/stage/lib에 모은다(개발 실행·패키징 공통)."
+    dependsOn(tasks.jar)
+    into(layout.buildDirectory.dir("stage/lib"))
+    from(tasks.jar)
+    from(configurations.runtimeClasspath) {
+        eachFile { runtimeArtifactGroups.get()[file]?.let { group -> name = "$group-$name" } }
+    }
+}
+
+tasks.test {
+    systemProperty("java.awt.headless", "true")
+    // Graph·CodexRuntime이 전역 객체라 테스트 클래스마다 새 JVM.
+    forkEvery = 1
+    systemProperty("gloss.test.home", projectDir.path)
+    testLogging { events("failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
