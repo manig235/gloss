@@ -1,7 +1,5 @@
 package io.github.manig235.gloss.books.bible
 
-import android.content.Context
-import android.util.LruCache
 import io.github.manig235.gloss.books.NewParagraph
 import org.json.JSONArray
 
@@ -20,7 +18,9 @@ data class BibleRef(val book: String, val chapter: Int, val verse: Int?)
 /** 각주 읽기(순수 함수는 단위 테스트에서 자산 파일로 바로 부른다). */
 object BibleNotes {
     /** (권, 장) → 각주. 장 하나는 많아야 수십 개라 작다. */
-    private val cache = LruCache<String, List<BibleNote>>(64)
+    private val cache = object : LinkedHashMap<String, List<BibleNote>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<BibleNote>>?) = size > 64
+    }
 
     /** 각주 파일 한 줄(장 하나) → 각주들. 글자 순서대로(블록, 위치). */
     fun parseChapter(line: String): List<BibleNote> {
@@ -41,15 +41,15 @@ object BibleNotes {
     }
 
     /** 자산에서 [chapter]장(1부터) 각주. 각주가 없는 장은 빈 목록. */
-    fun load(context: Context, bookId: String, chapter: Int): List<BibleNote> {
+    fun load(bookId: String, chapter: Int): List<BibleNote> {
         val key = "$bookId:$chapter"
-        cache.get(key)?.let { return it }
+        synchronized(cache) { cache[key] }?.let { return it }
         val notes = runCatching {
-            context.assets.open("bible/notes/$bookId.jsonl").bufferedReader().use { r ->
+            Bible.open("bible/notes/$bookId.jsonl").bufferedReader().use { r ->
                 BibleText.chapterLine(r, chapter)?.let(::parseChapter)
             }
         }.getOrNull().orEmpty()
-        cache.put(key, notes)
+        synchronized(cache) { cache[key] = notes }
         return notes
     }
 
