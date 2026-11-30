@@ -1,20 +1,18 @@
 package io.github.manig235.gloss.reader
 
-import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.manig235.gloss.Graph
-import io.github.manig235.gloss.ai.AnalysisQueue
 import io.github.manig235.gloss.ai.AnalyzerException
 import io.github.manig235.gloss.data.AnalysisState
 import io.github.manig235.gloss.data.Annotation
 import io.github.manig235.gloss.data.Article
 import io.github.manig235.gloss.data.Card
+import io.github.manig235.gloss.data.DocKey
 import io.github.manig235.gloss.data.Sentence
 import io.github.manig235.gloss.data.WordInfo
 import io.github.manig235.gloss.review.Reencounter
-import io.github.manig235.gloss.sources.SourceCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +26,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 
 /** 문단 하나를 그리는 데 필요한 값. 값이 같으면 Compose가 문단을 다시 그리지 않는다. */
 @Immutable
@@ -40,6 +39,8 @@ data class ParagraphUi(
     val deckSpans: List<Span>,
     /** 모르는 단어가 없는 문장의 끝 표시(눌러서 문장 해설). */
     val markers: List<Span>,
+    /** 소제목(굵게, 미리 분석 안 함). */
+    val heading: Boolean = false,
 )
 
 /** 문단 안 문장 하나. storedIndex는 DB sentences 행 번호(분석 전이면 null, 간이 분리 결과). */
@@ -48,12 +49,21 @@ data class SentenceRef(val paragraphIndex: Int, val span: Span, val storedIndex:
 
 @Immutable
 data class ReaderUi(
-    val article: Article,
-    val sourceName: String,
+    val head: ReaderHead,
     val paragraphs: List<ParagraphUi>,
-    /** 문단 번호 → 문장들. 문단 그리기와 분리해 둬서 해설이 저장돼도 문단은 다시 그리지 않는다. */
+    /** 문단 번호(ord) → 문장들. 문단 그리기와 분리해 둬서 해설이 저장돼도 문단은 다시 그리지 않는다. */
     val sentences: Map<Int, List<SentenceRef>>,
-)
+    /** 문서 종류별 덧붙임(기사: Article, 책: BookUi). */
+    val extra: Any? = null,
+) {
+    /** 기사 화면이면 그 기사. */
+    val article: Article? get() = extra as? Article
+    val sourceName: String get() = head.sourceName
+
+    private val byIndex: Map<Int, ParagraphUi> by lazy { paragraphs.associateBy { it.index } }
+    /** ord로 문단 찾기(책은 ord가 0부터가 아니다). */
+    fun paragraph(index: Int): ParagraphUi? = byIndex[index]
+}
 
 enum class SaveStatus { Created, Existing, Reencountered, Skipped }
 
@@ -108,10 +118,15 @@ sealed interface ReaderEvent {
  * 읽기 화면 상태와 동작. DB 버전(articlesVersion/cardsVersion)이 바뀌면 백그라운드에서 다시 읽고,
  * 바뀌지 않은 문단은 이전 [ParagraphUi] 인스턴스를 그대로 써서 다시 그리기를 줄인다.
  */
-class ReaderViewModel(private val articleId: Long) : ViewModel() {
+class ReaderViewModel(val content: ReaderContent) : ViewModel() {
 
-    private val store = Graph.articles
+    constructor(articleId: Long) : this(ArticleContent(articleId))
+
+    private val store = Graph.analysis
     private val vocab = Graph.vocab
+
+    /** ord → 원래 자리(문서 키·문단 번호). 백그라운드에서 다시 읽을 때 바꾼다. */
+    @Volatile private var rows: Map<Int, ReaderRow> = emptyMap()
 
     private val _ui = MutableStateFlow<ReaderUi?>(null)
     val ui: StateFlow<ReaderUi?> = _ui
@@ -143,46 +158,60 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
 
     init {
         viewModelScope.launch(Dispatchers.IO) { io.github.manig235.gloss.dict.Dictionary.warmUp(Graph.app) }
-        viewModelScope.launch(Dispatchers.IO) { store.markRead(articleId) }
+        viewModelScope.launch(Dispatchers.IO) { content.onOpen() }
         viewModelScope.launch {
-            combine(Graph.db.articlesVersion, Graph.db.cardsVersion) { a, c -> a to c }
+            combine(content.changes, Graph.db.cardsVersion) { a, c -> a to c }
                 .conflate()
                 .collect { withContext(Dispatchers.IO) { reload() } }
         }
     }
 
-    private fun reload() {
-        val article = store.get(articleId)
-        if (article == null) { _notFound.value = true; return }
-        val paragraphs = store.paragraphs(articleId)
-        val storedSentences = store.sentences(articleId).groupBy { it.paragraphIndex }
-        val anns = store.annotations(articleId).groupBy { it.paragraphIndex }
+    private val reloadLock = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun reload() = reloadLock.withLock { reloadLocked() }
+
+    private suspend fun reloadLocked() {
+        val snap = content.load()
+        if (snap == null) { _notFound.value = true; return }
+        val ordOf = HashMap<Pair<DocKey, Int>, Int>(snap.rows.size * 2)
+        for (r in snap.rows) ordOf[r.doc to r.local] = r.ord
+        val storedSentences = snap.sentences.groupBy { ordOf[it.doc to it.paragraphIndex] ?: -1 }
+        val anns = snap.annotations.groupBy { ordOf[it.doc to it.paragraphIndex] ?: -1 }
         val lemmas = vocab.lemmas()
         if (lemmas != matcherLemmas) { matcher = DeckMatcher(lemmas); matcherLemmas = lemmas }
 
         val prev = _ui.value
-        val outParas = ArrayList<ParagraphUi>(paragraphs.size)
+        val outParas = ArrayList<ParagraphUi>(snap.rows.size)
         val outSentences = HashMap<Int, List<SentenceRef>>()
-        for (p in paragraphs) {
-            val tokens = tokenCache[p.index]?.takeIf { it.first == p.text }?.second
-                ?: ReaderText.tokenize(p.text).also { tokenCache[p.index] = p.text to it }
-            val pAnns = anns[p.index].orEmpty()
+        for (p in snap.rows) {
+            val tokens = tokenCache[p.ord]?.takeIf { it.first == p.text }?.second
+                ?: ReaderText.tokenize(p.text).also { tokenCache[p.ord] = p.text to it }
+            val pAnns = anns[p.ord].orEmpty()
             val deck = matcher.deckSpans(tokens, pAnns)
-            val sents = sentencesFor(p.text, p.index, storedSentences[p.index].orEmpty())
-            outSentences[p.index] = sents
+            val sents = sentencesFor(p.text, p.ord, storedSentences[p.ord].orEmpty())
+            outSentences[p.ord] = sents
             // 모르는 단어(해설·단어장 단어)가 하나도 없는 분석된 문장에만 끝 표시를 단다.
             val markers = if (p.state != AnalysisState.DONE) emptyList() else sents.filter { s ->
                 s.storedIndex != null &&
                     pAnns.none { Span(it.start, it.end).overlaps(s.span) } &&
                     deck.none { it.overlaps(s.span) }
             }.map { it.span }
-            val ui = ParagraphUi(p.index, p.text, p.state, tokens, deck, markers)
-            val old = prev?.paragraphs?.getOrNull(outParas.size)
+            val ui = ParagraphUi(p.ord, p.text, p.state, tokens, deck, markers, p.heading)
+            val old = prev?.paragraph(p.ord)
             outParas += if (old == ui) old else ui
         }
+        // 화면에서 내린 문단의 토큰 캐시는 지운다(책은 조각을 올렸다 내린다).
+        if (tokenCache.size > outParas.size * 2 + 64) {
+            val keep = snap.rows.mapTo(HashSet()) { it.ord }
+            tokenCache.keys.retainAll(keep)
+        }
+        rows = snap.rows.associateBy { it.ord }
         annotations = anns
-        _ui.value = ReaderUi(article, sourceName(article), outParas, outSentences)
+        _ui.value = ReaderUi(snap.head, outParas, outSentences, snap.extra)
     }
+
+    /** 다시 읽기(책: 창을 옮긴 뒤). */
+    fun refresh() { viewModelScope.launch(Dispatchers.IO) { reload() } }
 
     private fun sentencesFor(text: String, paragraphIndex: Int, stored: List<Sentence>): List<SentenceRef> {
         if (stored.isNotEmpty()) {
@@ -192,11 +221,6 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
         }
         return ReaderText.splitSentences(text).map { SentenceRef(paragraphIndex, it, null, null, null) }
     }
-
-    private fun sourceName(a: Article): String =
-        SourceCatalog.sources.firstOrNull { it.id == a.sourceId }?.name
-            ?: runCatching { Uri.parse(a.url).host?.removePrefix("www.") }.getOrNull()
-            ?: a.sourceId
 
     // ── 문장 찾기 ──────────────────────────────────────────────
 
@@ -218,23 +242,34 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
     fun sentenceView(paragraphIndex: Int, span: Span): SentenceRef? =
         _ui.value?.sentences?.get(paragraphIndex)?.firstOrNull { it.span == span }
 
-    fun paragraphText(index: Int): String = _ui.value?.paragraphs?.getOrNull(index)?.text.orEmpty()
+    fun paragraphText(index: Int): String = _ui.value?.paragraph(index)?.text.orEmpty()
+
+    private fun rowOf(index: Int): ReaderRow? = rows[index]
 
     // ── 사용자 동작 ────────────────────────────────────────────
 
-    fun onFirstVisibleParagraph(index: Int) = AnalysisQueue.prioritize(articleId, index)
+    /** 스크롤할 때마다: 보이는 첫·끝 문단 ord. */
+    fun onVisible(firstOrd: Int, lastOrd: Int) = content.onScroll(firstOrd, lastOrd)
+
+    /** 스크롤이 멈췄을 때: 보이는 문단 + 뒤 문단 몇 개를 내용 쪽에 넘긴다(책: 보이는 문단만 분석, 읽던 위치 저장). */
+    fun onSettled(firstOrd: Int, lastOrd: Int, after: Int = 2) {
+        val list = _ui.value?.paragraphs ?: return
+        val from = list.indexOfFirst { it.index >= firstOrd }.takeIf { it >= 0 } ?: return
+        val to = list.indexOfLast { it.index <= lastOrd }.coerceAtLeast(from)
+        val visible = list.subList(from, to + 1).mapNotNull { rows[it.index] }
+        val next = list.subList((to + 1).coerceAtMost(list.size), (to + 1 + after).coerceAtMost(list.size)).mapNotNull { rows[it.index] }
+        content.onSettled(visible, next)
+    }
 
     fun retryParagraph(index: Int) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { store.setParagraphState(articleId, index, AnalysisState.PENDING) }
-            AnalysisQueue.prioritize(articleId, index)
-            AnalysisQueue.start(articleId)
-        }
+        val row = rowOf(index) ?: return
+        viewModelScope.launch(Dispatchers.IO) { content.retry(row) }
     }
 
     /** 짧게 누른 단어(isPhrase=false) 또는 길게 눌러 끈 숙어(isPhrase=true). */
     fun openWord(paragraphIndex: Int, selection: Span, isPhrase: Boolean) {
-        val para = _ui.value?.paragraphs?.getOrNull(paragraphIndex) ?: return
+        val para = _ui.value?.paragraph(paragraphIndex) ?: return
+        val row = rowOf(paragraphIndex) ?: return
         val anns = annotations[paragraphIndex].orEmpty()
         val ann = if (isPhrase) ReaderText.exactAnnotation(anns, selection.start, selection.end)
         else ReaderText.coveringAnnotation(anns, selection.start, selection.end)
@@ -253,7 +288,7 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
         if (ann != null) {
             if (!ann.info.hasDetails) fetchDetails(key, paragraphIndex, span, ann.info, sentence.span)
             viewModelScope.launch {
-                withContext(Dispatchers.IO) { store.logTap(ann.info.lemma, null, true) }
+                withContext(Dispatchers.IO) { store.logTap(ann.info.lemma, null, true, row.doc) }
                 saveCard(key, ann.info, paragraphIndex, span, sentence.span, wasDeck)
             }
         } else {
@@ -312,12 +347,13 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
     private fun lookup(key: Long, paragraphIndex: Int, span: Span, surface: String, isPhrase: Boolean, sentence: Span, wasDeck: Boolean) {
         val sentenceText = paragraphText(paragraphIndex).substring(sentence.start, sentence.end)
         val lookupKey = paragraphIndex to span
+        val row = rowOf(paragraphIndex) ?: return
         val deferred = lookups[lookupKey]?.takeIf { it.isActive } ?: viewModelScope.async(Dispatchers.IO) {
             // 뜻만 먼저(빠름). 발음·유의어 등은 fetchDetails가 이어서 채운다.
             val raw = Graph.analyzer.quickLookup(surface, sentenceText)
             val info = raw.copy(surface = surface, isPhrase = isPhrase || raw.isPhrase)
-            store.addAnnotation(Annotation(articleId = articleId, paragraphIndex = paragraphIndex, start = span.start, end = span.end, info = info))
-            store.logTap(info.lemma, null, false)
+            store.addAnnotation(Annotation(doc = row.doc, paragraphIndex = row.local, start = span.start, end = span.end, info = info))
+            store.logTap(info.lemma, null, false, row.doc)
             info
         }.also { lookups[lookupKey] = it }
         viewModelScope.launch {
@@ -344,10 +380,11 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
     private fun fetchDetails(key: Long, paragraphIndex: Int, span: Span, info: WordInfo, sentence: Span) {
         val sentenceText = paragraphText(paragraphIndex).substring(sentence.start, sentence.end)
         val k = paragraphIndex to span
+        val row = rowOf(paragraphIndex) ?: return
         updateWord(key) { it.copy(detailsLoading = true) }
         val job = detailJobs[k]?.takeIf { it.isActive } ?: viewModelScope.async(Dispatchers.IO) {
             val full = Graph.analyzer.details(info, sentenceText)
-            store.updateAnnotationInfo(articleId, paragraphIndex, span.start, span.end, full)
+            store.updateAnnotationInfo(row.doc, row.local, span.start, span.end, full)
             vocab.updateDetails(full.lemma, full)
             full
         }.also { detailJobs[k] = it }
@@ -365,13 +402,15 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
     }
 
     private suspend fun saveCard(key: Long, info: WordInfo, paragraphIndex: Int, span: Span, sentence: Span, wasDeck: Boolean) {
-        val ui = _ui.value ?: return
+        val row = rowOf(paragraphIndex) ?: return
+        val origin = content.origin(row)
         val text = paragraphText(paragraphIndex)
         val (sentText, aStart, aEnd) = ReaderText.cardSpan(text, sentence.start, sentence.end, span.start, span.end)
         val card = Card(
             info = info.copy(surface = text.substring(span.start, span.end)),
             sentence = sentText, answerStart = aStart, answerEnd = aEnd,
-            articleId = articleId, articleTitle = ui.article.title, articleUrl = ui.article.url,
+            articleId = origin.articleId, articleTitle = origin.title, articleUrl = origin.url,
+            source = origin.source,
         )
         // 기능어(the, of …)는 뜻만 보여 주고 단어장에 넣지 않는다.
         if (!info.isPhrase && (io.github.manig235.gloss.dict.Stopwords.contains(info.lemma) || io.github.manig235.gloss.dict.Stopwords.contains(text.substring(span.start, span.end)))) {
@@ -385,7 +424,7 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
                 created -> SaveStatus.Created
                 id in reencountered -> SaveStatus.Reencountered
                 // 다른 기사에서 저장한 단어장 단어(밑줄)를 다시 누름 = 기억 안 남 → 복습 앞당김.
-                wasDeck && existing?.articleId != articleId -> {
+                wasDeck && existing != null && !content.isSameOrigin(existing) -> {
                     Reencounter.record(id)
                     reencountered += id
                     SaveStatus.Reencountered
@@ -403,6 +442,7 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
     private fun requestExplanation(ref: SentenceRef) {
         if (ref.explanationKo != null) return
         val k = ref.paragraphIndex to ref.span
+        val row = rowOf(ref.paragraphIndex) ?: return
         val cur = _explain.value[k]
         if (cur != null && (cur.loading || cur.text != null)) return
         _explain.update { it + (k to ExplainState(loading = true)) }
@@ -414,7 +454,7 @@ class ReaderViewModel(private val articleId: Long) : ViewModel() {
                     val t = Graph.analyzer.explainSentence(sentenceText, paragraph)
                     // 분석이 그 사이에 끝났을 수도 있으니 저장 직전에 문장 행을 다시 찾는다.
                     val idx = ref.storedIndex ?: sentenceView(ref.paragraphIndex, ref.span)?.storedIndex
-                    if (idx != null) store.setSentenceExplanation(articleId, ref.paragraphIndex, idx, t)
+                    if (idx != null) store.setSentenceExplanation(row.doc, row.local, idx, t)
                     t
                 }
                 _explain.update { it + (k to ExplainState(text = text)) }

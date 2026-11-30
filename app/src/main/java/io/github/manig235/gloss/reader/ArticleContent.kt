@@ -1,0 +1,62 @@
+package io.github.manig235.gloss.reader
+
+import android.net.Uri
+import io.github.manig235.gloss.Graph
+import io.github.manig235.gloss.ai.AnalysisQueue
+import io.github.manig235.gloss.data.AnalysisState
+import io.github.manig235.gloss.data.Article
+import io.github.manig235.gloss.data.Card
+import io.github.manig235.gloss.data.DocKey
+import io.github.manig235.gloss.sources.SourceCatalog
+import kotlinx.coroutines.flow.Flow
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** 기사 하나. 전체를 백그라운드로 위에서부터 분석하고, 보고 있는 문단을 앞당긴다. */
+class ArticleContent(private val articleId: Long) : ReaderContent {
+    private val doc = DocKey.article(articleId)
+    @Volatile private var article: Article? = null
+
+    override val changes: Flow<Any> = Graph.db.articlesVersion
+
+    override suspend fun load(): ContentSnapshot? {
+        val a = Graph.articles.get(articleId) ?: return null
+        article = a
+        val rows = Graph.articles.paragraphs(articleId).map { ReaderRow(it.index, doc, it.index, it.text, it.state) }
+        val meta = listOfNotNull(a.byline?.takeIf { it.isNotBlank() }, formatDate(a.publishedAt ?: a.fetchedAt)).joinToString("  ·  ")
+        return ContentSnapshot(
+            head = ReaderHead(a.title, sourceName(a), meta),
+            rows = rows,
+            sentences = Graph.analysis.sentences(doc),
+            annotations = Graph.analysis.annotations(doc),
+            extra = a,
+        )
+    }
+
+    override fun onOpen() = Graph.articles.markRead(articleId)
+    override fun resume() = AnalysisQueue.start(doc)
+    override fun pause() = AnalysisQueue.stop(doc)
+    override fun onScroll(firstOrd: Int, lastOrd: Int) = AnalysisQueue.prioritize(doc, firstOrd)
+
+    override suspend fun retry(row: ReaderRow) {
+        Graph.analysis.setParagraphState(doc, row.local, AnalysisState.PENDING)
+        AnalysisQueue.prioritize(doc, row.local)
+        AnalysisQueue.start(doc)
+    }
+
+    override fun origin(row: ReaderRow): CardOrigin = CardOrigin(articleId, article?.title, article?.url)
+
+    override fun isSameOrigin(card: Card): Boolean = card.source == null && card.articleId == articleId
+
+    private fun sourceName(a: Article): String =
+        SourceCatalog.sources.firstOrNull { it.id == a.sourceId }?.name
+            ?: runCatching { Uri.parse(a.url).host?.removePrefix("www.") }.getOrNull()
+            ?: a.sourceId
+
+    private companion object {
+        val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy년 M월 d일", Locale.KOREAN)
+        fun formatDate(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DATE)
+    }
+}

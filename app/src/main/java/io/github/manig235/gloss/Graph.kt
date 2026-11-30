@@ -3,6 +3,8 @@ package io.github.manig235.gloss
 import android.content.Context
 import io.github.manig235.gloss.ai.Analyzer
 import io.github.manig235.gloss.ai.FakeAnalyzer
+import io.github.manig235.gloss.books.BookStore
+import io.github.manig235.gloss.data.AnalysisStore
 import io.github.manig235.gloss.data.ArticleStore
 import io.github.manig235.gloss.data.GlossDb
 import io.github.manig235.gloss.data.VocabStore
@@ -21,6 +23,11 @@ object Graph {
         private set
     lateinit var vocab: VocabStore
         private set
+    /** 문서 키(기사·책 조각)별 분석 결과. */
+    lateinit var analysis: AnalysisStore
+        private set
+    lateinit var books: BookStore
+        private set
     lateinit var settings: GlossSettings
         private set
 
@@ -31,6 +38,8 @@ object Graph {
         db = GlossDb(app)
         articles = ArticleStore(db)
         vocab = VocabStore(db)
+        analysis = AnalysisStore(db)
+        books = BookStore(db)
         settings = GlossSettings(app)
     }
 }

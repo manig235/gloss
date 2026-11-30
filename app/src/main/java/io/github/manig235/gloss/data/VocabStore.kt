@@ -91,6 +91,10 @@ class VocabStore(private val db: GlossDb) {
         put("article_id", c.articleId); put("article_title", c.articleTitle); put("article_url", c.articleUrl)
         put("created_at", c.createdAt); put("due", c.due); put("stability", c.stability); put("difficulty", c.difficulty)
         put("reps", c.reps); put("lapses", c.lapses); put("state", c.state.code); put("last_review", c.lastReview)
+        val src = c.source
+        put("source_kind", if (src == null) 0 else 1)
+        put("source_book", src?.book); put("source_chapter", src?.chapter); put("source_paragraph", src?.paragraph)
+        put("source_verse", src?.verse); put("source_label", src?.label)
     }
 
     private fun read(c: Cursor) = Card(
@@ -99,5 +103,12 @@ class VocabStore(private val db: GlossDb) {
         articleId = c.longOrNull("article_id"), articleTitle = c.str("article_title"), articleUrl = c.str("article_url"),
         createdAt = c.long("created_at"), due = c.long("due"), stability = c.dbl("stability"), difficulty = c.dbl("difficulty"),
         reps = c.int("reps"), lapses = c.int("lapses"), state = CardState.of(c.int("state")), lastReview = c.longOrNull("last_review"),
+        source = if (c.int("source_kind") == 1 && c.str("source_book") != null) CardSource(
+            book = c.str("source_book")!!,
+            chapter = c.longOrNull("source_chapter")?.toInt() ?: 0,
+            paragraph = c.longOrNull("source_paragraph")?.toInt() ?: 0,
+            label = c.str("source_label") ?: c.str("article_title").orEmpty(),
+            verse = c.longOrNull("source_verse")?.toInt(),
+        ) else null,
     )
 }

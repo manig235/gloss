@@ -101,7 +101,7 @@ class ReaderTextTest {
     // ── 해설 고르기 ──────────────────────────────────────────
 
     private fun ann(s: Int, e: Int, lemma: String) =
-        Annotation(articleId = 1, paragraphIndex = 0, start = s, end = e, info = WordInfo(surface = lemma, lemma = lemma, isPhrase = lemma.contains(' '), meaningKo = "뜻"))
+        Annotation(doc = io.github.manig235.gloss.data.DocKey.article(1), paragraphIndex = 0, start = s, end = e, info = WordInfo(surface = lemma, lemma = lemma, isPhrase = lemma.contains(' '), meaningKo = "뜻"))
 
     @Test fun coveringAnnotationPrefersShortest() {
         val phrase = ann(10, 27, "collateral damage")

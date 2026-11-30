@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import kotlinx.coroutines.flow.debounce
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -56,48 +58,84 @@ import com.wanted.android.wanted.design.loading.loading.WantedCircularProgressIn
 import com.wanted.android.wanted.design.navigations.topbar.WantedTopAppBar
 import com.wanted.android.wanted.design.navigations.topbar.WantedTopAppBarIconButton
 import com.wanted.android.wanted.design.theme.DesignSystemTheme
-import io.github.manig235.gloss.ai.AnalysisQueue
 import io.github.manig235.gloss.data.AnalysisState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** 읽기 화면. 단어를 누르면 아래 팝업으로 뜻을 보여 주고 단어장에 자동 저장한다. */
 @Composable
 fun ReaderScreen(articleId: Long, onBack: () -> Unit) {
     val vm: ReaderViewModel = viewModel(key = "reader-$articleId") { ReaderViewModel(articleId) }
+    val listState = rememberLazyListState()
+    ReaderFrame(vm, listState, onBack, notFoundText = "기사를 찾을 수 없어요.") { data, popup, actions, readingIndex ->
+        ArticleBody(data, popup, listState, actions, onRetry = vm::retryParagraph, readingIndex = readingIndex)
+    }
+}
+
+/** 화면에 보이는 문단 항목(키가 Int = ord)의 첫·끝 ord. 문단이 안 보이면 null. */
+internal fun visibleOrds(state: LazyListState): Pair<Int, Int>? {
+    val items = state.layoutInfo.visibleItemsInfo
+    val first = items.firstOrNull { it.key is Int && it.offset + it.size > 0 }?.key as? Int ?: return null
+    val last = items.lastOrNull { it.key is Int }?.key as? Int ?: first
+    return first to last
+}
+
+/** ord 문단 항목의 목록 위치. */
+internal fun itemIndexOf(state: LazyListState, ord: Int): Int? =
+    state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == ord }?.index
+
+/**
+ * 읽기 화면 틀(기사·책 공통): 위 막대, 분석 켜고 끄기, 보이는 문단 알리기, 읽어 주기, 스낵바, 단어 팝업.
+ * 본문 목록은 [body]가 그린다. 문단 항목의 key는 반드시 ord(Int)여야 한다(보이는 문단 계산).
+ */
+@OptIn(kotlinx.coroutines.FlowPreview::class)
+@Composable
+internal fun ReaderFrame(
+    vm: ReaderViewModel,
+    listState: LazyListState,
+    onBack: () -> Unit,
+    notFoundText: String,
+    /** 위 막대 둘째 줄. 둘째 인자 = 지금 맨 위에 보이는 문단 ord(책: 그 자리의 장 이름). */
+    titleSub: (ReaderUi, Int?) -> String = { ui, _ -> ui.sourceName },
+    /** 문단 앞 항목 수(머리글). 읽어 주기에서 문단으로 스크롤할 때 쓴다. */
+    leadingItems: (ReaderUi) -> Int = { 1 },
+    extraActions: @Composable () -> Unit = {},
+    body: @Composable (data: ReaderUi, popup: Popup?, actions: ParagraphActions, readingIndex: Int?) -> Unit,
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val notFound by vm.notFound.collectAsStateWithLifecycle()
     val popup by vm.popup.collectAsStateWithLifecycle()
     val colors = DesignSystemTheme.colors
-    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
     // 화면이 보일 때만 분석한다(Codex는 읽기 화면이 열려 있을 때만 돈다). 백그라운드로 가면 멈추고 돌아오면 이어서.
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(articleId, lifecycleOwner) {
+    DisposableEffect(vm, lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_START -> AnalysisQueue.start(articleId)
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> AnalysisQueue.stop(articleId)
+                androidx.lifecycle.Lifecycle.Event.ON_START -> vm.content.resume()
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> vm.content.pause()
                 else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            AnalysisQueue.stop(articleId)
+            vm.content.pause()
         }
     }
-    // 보고 있는 문단부터 분석하도록 앞당긴다(0번 항목은 머리글).
-    LaunchedEffect(listState) {
-        snapshotFlow { (listState.firstVisibleItemIndex - 1).coerceAtLeast(0) }
+    // 보고 있는 문단을 알린다: 스크롤할 때마다(기사: 그 문단부터 분석, 책: 창 넓히기), 멈췄을 때(책: 보이는 문단만 분석·위치 저장).
+    LaunchedEffect(listState, vm) {
+        snapshotFlow { visibleOrds(listState) }
             .distinctUntilChanged()
-            .collect { vm.onFirstVisibleParagraph(it) }
+            .collect { v -> v?.let { vm.onVisible(it.first, it.second) } }
+    }
+    LaunchedEffect(listState, vm) {
+        snapshotFlow { visibleOrds(listState) to (vm.ui.value?.paragraphs?.size ?: 0) }
+            .distinctUntilChanged()
+            .debounce(700)
+            .collect { (v, _) -> v?.let { vm.onSettled(it.first, it.second) } }
     }
     LaunchedEffect(vm) {
         vm.events.collect { e ->
@@ -113,6 +151,7 @@ fun ReaderScreen(articleId: Long, onBack: () -> Unit) {
     }
 
     val headerGone by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    val topOrd by remember { derivedStateOf { visibleOrds(listState)?.first } }
     val screenH = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
     // 팝업이 단어를 가리지 않도록, 누른 줄이 화면 아래쪽이면 위로 올린다.
     fun reveal(bottomY: Float) {
@@ -129,20 +168,25 @@ fun ReaderScreen(articleId: Long, onBack: () -> Unit) {
         }
     }
 
-    // 기사 읽어 주기(TTS): 지금 읽는 문단 번호. 화면을 떠나면 멈춘다.
+    // 읽어 주기(TTS): 지금 읽는 문단 ord. 화면을 떠나면 멈춘다.
     val context = androidx.compose.ui.platform.LocalContext.current
     val speakingId by io.github.manig235.gloss.tts.Speaker.speaking.collectAsStateWithLifecycle()
     val readingIndex = speakingId?.takeIf { it.startsWith("p") }?.drop(1)?.toIntOrNull()
     DisposableEffect(Unit) { onDispose { io.github.manig235.gloss.tts.Speaker.stop() } }
     LaunchedEffect(readingIndex) {
-        // 읽는 문단을 화면 위쪽으로(0번 항목은 머리글).
-        readingIndex?.let { i -> if (listState.layoutInfo.visibleItemsInfo.none { it.index == i + 1 && it.offset >= 0 }) listState.animateScrollToItem(i + 1) }
+        // 읽는 문단을 화면 위쪽으로.
+        val i = readingIndex ?: return@LaunchedEffect
+        if (listState.layoutInfo.visibleItemsInfo.none { it.key == i && it.offset >= 0 }) {
+            val u = vm.ui.value ?: return@LaunchedEffect
+            val pos = u.paragraphs.indexOfFirst { it.index == i }
+            if (pos >= 0) listState.animateScrollToItem(pos + leadingItems(u))
+        }
     }
     fun toggleReadAloud() {
         if (readingIndex != null) { io.github.manig235.gloss.tts.Speaker.stop(); return }
         val paras = ui?.paragraphs ?: return
-        val from = (listState.firstVisibleItemIndex - 1).coerceIn(0, (paras.size - 1).coerceAtLeast(0))
-        io.github.manig235.gloss.tts.Speaker.speakAll(context, paras.drop(from).map { "p${it.index}" to it.text })
+        val first = visibleOrds(listState)?.first ?: paras.firstOrNull()?.index ?: return
+        io.github.manig235.gloss.tts.Speaker.speakAll(context, paras.dropWhile { it.index < first }.map { "p${it.index}" to it.text })
     }
 
     Box(Modifier.fillMaxSize().background(colors.backgroundNeutralPrimary)) {
@@ -154,6 +198,7 @@ fun ReaderScreen(articleId: Long, onBack: () -> Unit) {
                         painter = painterResource(if (readingIndex != null) R.drawable.icon_normal_pause else R.drawable.icon_normal_play),
                         onClick = { toggleReadAloud() },
                     )
+                    extraActions()
                 },
                 navigationIcon = {
                     WantedTopAppBarIconButton(painter = painterResource(R.drawable.icon_normal_arrow_left), onClick = onBack)
@@ -165,17 +210,18 @@ fun ReaderScreen(articleId: Long, onBack: () -> Unit) {
                         AnimatedVisibility(visible = headerGone, enter = fadeIn(), exit = fadeOut()) {
                             Column {
                                 Text(
-                                    text = a.article.title,
+                                    text = a.head.title,
                                     style = DesignSystemTheme.typography.body1Bold,
                                     color = colors.foregroundNeutralPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = a.sourceName,
+                                    text = titleSub(a, topOrd),
                                     style = DesignSystemTheme.typography.caption1Regular,
                                     color = colors.foregroundNeutralTertiary,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -184,9 +230,9 @@ fun ReaderScreen(articleId: Long, onBack: () -> Unit) {
             )
             val data = ui
             when {
-                notFound -> CenterMessage("기사를 찾을 수 없어요.")
+                notFound -> CenterMessage(notFoundText)
                 data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { WantedCircularLoading() }
-                else -> ArticleBody(data, popup, listState, actions, onRetry = vm::retryParagraph, readingIndex = readingIndex)
+                else -> body(data, popup, actions, readingIndex)
             }
         }
         // WantedSnackBar의 modifier는 스낵바 본체에만 붙으므로 위치는 바깥 Box로 잡는다.
@@ -208,7 +254,6 @@ private fun ArticleBody(
     readingIndex: Int? = null,
 ) {
     val style = ReaderStyle.body()
-    val readingColor = DesignSystemTheme.colors.surfaceBrandSubtle
     val decor = ReaderStyle.decor()
     LazyColumn(
         state = listState,
@@ -220,25 +265,7 @@ private fun ArticleBody(
             ArticleHeader(data, Modifier.widthIn(max = ReaderStyle.maxWidth).fillMaxWidth())
         }
         items(data.paragraphs, key = { it.index }, contentType = { "p" }) { p ->
-            Column(Modifier.widthIn(max = ReaderStyle.maxWidth).fillMaxWidth().padding(horizontal = ReaderStyle.sideMargin)) {
-                ParagraphStatus(p.state, onRetry = { onRetry(p.index) })
-                val reading = readingIndex == p.index
-                val hl = popup?.takeIf { it.paragraphIndex == p.index }
-                ReaderParagraph(
-                    modifier = if (reading) Modifier.drawBehind {
-                        val pad = 8.dp.toPx()
-                        drawRoundRect(readingColor, topLeft = androidx.compose.ui.geometry.Offset(-pad, -pad / 2),
-                            size = androidx.compose.ui.geometry.Size(size.width + pad * 2, size.height + pad),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(pad))
-                    } else Modifier,
-                    para = p,
-                    highlight = hl?.highlight,
-                    highlightIsSentence = hl is SentencePopup,
-                    style = style,
-                    decor = decor,
-                    actions = actions,
-                )
-            }
+            ReaderParagraphItem(p, popup, actions, onRetry, readingIndex, style, decor)
         }
         item(key = "footer", contentType = "footer") {
             Column(Modifier.widthIn(max = ReaderStyle.maxWidth).fillMaxWidth().padding(horizontal = ReaderStyle.sideMargin)) {
@@ -257,18 +284,51 @@ private fun ArticleBody(
     }
 }
 
+/** 문단 항목 하나(기사·책 공통). */
+@Composable
+internal fun ReaderParagraphItem(
+    p: ParagraphUi,
+    popup: Popup?,
+    actions: ParagraphActions,
+    onRetry: (Int) -> Unit,
+    readingIndex: Int?,
+    style: androidx.compose.ui.text.TextStyle,
+    decor: ReaderDecor,
+    top: (@Composable () -> Unit)? = null,
+) {
+    val readingColor = DesignSystemTheme.colors.surfaceBrandSubtle
+    Column(Modifier.widthIn(max = ReaderStyle.maxWidth).fillMaxWidth().padding(horizontal = ReaderStyle.sideMargin)) {
+        top?.invoke()
+        ParagraphStatus(p.state, onRetry = { onRetry(p.index) })
+        val reading = readingIndex == p.index
+        val hl = popup?.takeIf { it.paragraphIndex == p.index }
+        ReaderParagraph(
+            modifier = if (reading) Modifier.drawBehind {
+                val pad = 8.dp.toPx()
+                drawRoundRect(readingColor, topLeft = androidx.compose.ui.geometry.Offset(-pad, -pad / 2),
+                    size = androidx.compose.ui.geometry.Size(size.width + pad * 2, size.height + pad),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(pad))
+            } else Modifier,
+            para = p,
+            highlight = hl?.highlight,
+            highlightIsSentence = hl is SentencePopup,
+            style = if (p.heading) style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) else style,
+            decor = decor,
+            actions = actions,
+        )
+    }
+}
+
 @Composable
 private fun ArticleHeader(data: ReaderUi, modifier: Modifier = Modifier) {
     val colors = DesignSystemTheme.colors
     val typo = DesignSystemTheme.typography
-    val a = data.article
     Column(modifier.padding(horizontal = ReaderStyle.sideMargin).padding(top = 12.dp)) {
         Text(data.sourceName, style = typo.label1Bold, color = colors.foregroundBrandPrimary)
         Spacer(Modifier.height(10.dp))
-        Text(a.title, style = ReaderStyle.title(), color = colors.foregroundNeutralPrimary)
+        Text(data.head.title, style = ReaderStyle.title(), color = colors.foregroundNeutralPrimary)
         Spacer(Modifier.height(14.dp))
-        val meta = listOfNotNull(a.byline?.takeIf { it.isNotBlank() }, formatDate(a.publishedAt ?: a.fetchedAt)).joinToString("  ·  ")
-        Text(meta, style = typo.label1Regular, color = colors.foregroundNeutralTertiary)
+        Text(data.head.meta.orEmpty(), style = typo.label1Regular, color = colors.foregroundNeutralTertiary)
         Spacer(Modifier.height(22.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.lineNeutralSecondary))
         Spacer(Modifier.height(10.dp))
@@ -282,7 +342,7 @@ private fun ArticleHeader(data: ReaderUi, modifier: Modifier = Modifier) {
 
 /** 문단 위 고정 높이 줄: 분석 중/실패 표시. 높이가 늘 같아서 분석 결과가 와도 본문이 밀리지 않는다. */
 @Composable
-private fun ParagraphStatus(state: AnalysisState, onRetry: () -> Unit) {
+internal fun ParagraphStatus(state: AnalysisState, onRetry: () -> Unit) {
     val colors = DesignSystemTheme.colors
     Box(Modifier.fillMaxWidth().height(ReaderStyle.paragraphGap), contentAlignment = Alignment.CenterEnd) {
         when (state) {
@@ -293,11 +353,9 @@ private fun ParagraphStatus(state: AnalysisState, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun CenterMessage(text: String) {
+internal fun CenterMessage(text: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(text, style = DesignSystemTheme.typography.body1Medium, color = DesignSystemTheme.colors.foregroundNeutralTertiary)
     }
 }
 
-private val DATE = DateTimeFormatter.ofPattern("yyyy년 M월 d일", Locale.KOREAN)
-private fun formatDate(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DATE)

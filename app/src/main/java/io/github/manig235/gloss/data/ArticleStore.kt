@@ -1,9 +1,8 @@
 package io.github.manig235.gloss.data
 
 import android.content.ContentValues
-import android.database.sqlite.SQLiteDatabase
 
-/** 기사, 문단, 문장, 단어 해설(annotations) 저장. 쓰기 후 [GlossDb.bumpArticles]. */
+/** 기사와 문단 저장. 문장·해설 같은 분석 결과는 [AnalysisStore](문서 키 = DocKey.article(id)). 쓰기 후 [GlossDb.bumpArticles]. */
 class ArticleStore(private val db: GlossDb) {
 
     /**
@@ -59,78 +58,6 @@ class ArticleStore(private val db: GlossDb) {
         db.writableDatabase.execSQL("UPDATE paragraphs SET state=? WHERE article_id=? AND idx=?", arrayOf<Any>(state.code, articleId, index))
         db.bumpArticles()
     }
-
-    /** 문단 하나의 분석 결과를 한 번에 저장한다(기존 결과는 교체). */
-    fun saveAnalysis(articleId: Long, paragraphIndex: Int, sentences: List<Sentence>, annotations: List<Annotation>) {
-        val w = db.writableDatabase
-        w.beginTransaction()
-        try {
-            val args = arrayOf(articleId.toString(), paragraphIndex.toString())
-            w.delete("sentences", "article_id=? AND paragraph_idx=?", args)
-            w.delete("annotations", "article_id=? AND paragraph_idx=?", args)
-            sentences.forEach { s -> insertSentence(w, s) }
-            annotations.forEach { a -> insertAnnotation(w, a) }
-            w.execSQL("UPDATE paragraphs SET state=? WHERE article_id=? AND idx=?", arrayOf<Any>(AnalysisState.DONE.code, articleId, paragraphIndex))
-            w.setTransactionSuccessful()
-        } finally {
-            w.endTransaction()
-            db.bumpArticles()
-        }
-    }
-
-    /** 즉석 조회(미리 분석되지 않은 단어)나 숙어 드래그 결과를 추가한다. */
-    fun addAnnotation(a: Annotation): Long {
-        val id = insertAnnotation(db.writableDatabase, a)
-        db.bumpArticles()
-        return id
-    }
-
-    /** 누를 때 채운 세부(발음·유의어 등)로 해설을 갱신한다. */
-    fun updateAnnotationInfo(articleId: Long, paragraphIndex: Int, start: Int, end: Int, info: WordInfo) {
-        db.writableDatabase.update("annotations", ContentValues().apply { GlossDb.putWord(this, info) },
-            "article_id=? AND paragraph_idx=? AND start=? AND \"end\"=?",
-            arrayOf(articleId.toString(), paragraphIndex.toString(), start.toString(), end.toString()))
-        db.bumpArticles()
-    }
-
-    fun sentences(articleId: Long): List<Sentence> =
-        db.readableDatabase.rawQuery("SELECT * FROM sentences WHERE article_id=? ORDER BY paragraph_idx, idx", arrayOf(articleId.toString())).mapAll {
-            Sentence(it.long("article_id"), it.int("paragraph_idx"), it.int("idx"), it.int("start"), it.int("end"), it.str("translation_ko"), it.str("explanation_ko"))
-        }
-
-    fun setSentenceExplanation(articleId: Long, paragraphIndex: Int, sentenceIndex: Int, explanationKo: String) {
-        db.writableDatabase.execSQL(
-            "UPDATE sentences SET explanation_ko=? WHERE article_id=? AND paragraph_idx=? AND idx=?",
-            arrayOf<Any>(explanationKo, articleId, paragraphIndex, sentenceIndex))
-        db.bumpArticles()
-    }
-
-    fun annotations(articleId: Long): List<Annotation> =
-        db.readableDatabase.rawQuery("SELECT * FROM annotations WHERE article_id=? ORDER BY paragraph_idx, start", arrayOf(articleId.toString())).mapAll {
-            Annotation(it.long("id"), it.long("article_id"), it.int("paragraph_idx"), it.int("start"), it.int("end"), GlossDb.readWord(it))
-        }
-
-    fun logTap(lemma: String, freqRank: Int?, preAnalyzed: Boolean) {
-        db.writableDatabase.insert("taps", null, ContentValues().apply {
-            put("lemma", lemma); freqRank?.let { put("freq_rank", it) }
-            put("pre_analyzed", if (preAnalyzed) 1 else 0); put("tapped_at", System.currentTimeMillis())
-        })
-    }
-
-    private fun insertSentence(w: SQLiteDatabase, s: Sentence) {
-        w.insertWithOnConflict("sentences", null, ContentValues().apply {
-            put("article_id", s.articleId); put("paragraph_idx", s.paragraphIndex); put("idx", s.index)
-            put("start", s.start); put("end", s.end)
-            put("translation_ko", s.translationKo); put("explanation_ko", s.explanationKo)
-        }, SQLiteDatabase.CONFLICT_REPLACE)
-    }
-
-    private fun insertAnnotation(w: SQLiteDatabase, a: Annotation): Long =
-        w.insertOrThrow("annotations", null, ContentValues().apply {
-            put("article_id", a.articleId); put("paragraph_idx", a.paragraphIndex)
-            put("start", a.start); put("end", a.end)
-            GlossDb.putWord(this, a.info)
-        })
 
     private fun readArticle(c: android.database.Cursor) = Article(
         id = c.long("id"), url = c.str("url")!!, sourceId = c.str("source_id")!!, title = c.str("title")!!,

@@ -397,7 +397,7 @@ private fun FeedbackBody(a: ReviewSession.Attempt) {
             highlighted(card.sentence, card.answerStart, card.answerEnd, SpanStyle(color = tint, fontWeight = FontWeight.Bold, background = surface)),
             style = t.body1ReadingRegular, color = c.foregroundNeutralPrimary,
         )
-        card.articleTitle?.takeIf { it.isNotBlank() }?.let {
+        card.sourceLabel?.takeIf { it.isNotBlank() }?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, style = t.caption1Medium, color = c.foregroundNeutralTertiary, maxLines = 2)
         }

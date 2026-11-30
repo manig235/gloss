@@ -29,9 +29,9 @@ data class Paragraph(
     val state: AnalysisState = AnalysisState.PENDING,
 )
 
-/** 문단 안 한 문장. translationKo는 미리 분석 때 만드는 짧은 해석, explanationKo는 누를 때 만드는 구조 해설. */
+/** 문단 안 한 문장(문서 [DocKey]의 paragraphIndex번 문단). translationKo는 미리 분석 때 만드는 짧은 해석, explanationKo는 누를 때 만드는 구조 해설. */
 data class Sentence(
-    val articleId: Long,
+    val doc: DocKey,
     val paragraphIndex: Int,
     val index: Int,
     val start: Int,
@@ -60,7 +60,7 @@ data class WordInfo(
 /** 문단 안에서 [WordInfo]가 붙은 위치. */
 data class Annotation(
     val id: Long = 0,
-    val articleId: Long,
+    val doc: DocKey,
     val paragraphIndex: Int,
     val start: Int,
     val end: Int,
@@ -95,9 +95,27 @@ data class Card(
     val lapses: Int = 0,
     val state: CardState = CardState.NEW,
     val lastReview: Long? = null,
+    /** 책에서 저장한 카드의 위치. null이면 기사 카드(articleId·articleUrl). */
+    val source: CardSource? = null,
 ) {
     val answer: String get() = sentence.substring(answerStart, answerEnd)
+
+    /** 카드에 보일 출처 문구: 책이면 "Alice · 3장", 기사면 기사 제목. */
+    val sourceLabel: String? get() = source?.label ?: articleTitle
 }
+
+/**
+ * 책 카드의 출처 위치. 누르면 앱 안 읽기 화면에서 그 자리를 연다.
+ * book = books.slug(책을 지워도 남는다), chapter = book_chapters.idx, paragraph = 장 안 문단 번호.
+ * 성경은 verse에 절 번호를 넣고 label을 "Genesis 1:3"처럼 만든다.
+ */
+data class CardSource(
+    val book: String,
+    val chapter: Int,
+    val paragraph: Int,
+    val label: String,
+    val verse: Int? = null,
+)
 
 /** FSRS 평가. 퀴즈는 사용자가 버튼을 누르지 않고 결과로 자동 판정한다. */
 enum class Rating(val code: Int) { AGAIN(1), HARD(2), GOOD(3), EASY(4) }

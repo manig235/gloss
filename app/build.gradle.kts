@@ -131,6 +131,8 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")
     // RSS 파서 단위 테스트용 XmlPullParser 구현(안드로이드 기기에 들어 있는 것과 같은 kxml2).
     testImplementation("net.sf.kxml:kxml2:2.3.0")
+    // DB 마이그레이션 단위 테스트(GlossSchema SQL을 실제 SQLite로 돌려 본다).
+    testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
 }
 
 gradle.taskGraph.whenReady {

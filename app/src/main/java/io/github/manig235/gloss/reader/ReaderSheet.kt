@@ -88,7 +88,7 @@ fun ReaderSheet(popup: Popup?, vm: ReaderViewModel) {
 private fun SheetContent(p: Popup, vm: ReaderViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val explain by vm.explain.collectAsStateWithLifecycle()
-    val paragraph = ui?.paragraphs?.getOrNull(p.paragraphIndex)?.text.orEmpty()
+    val paragraph = ui?.paragraph(p.paragraphIndex)?.text.orEmpty()
     val stored = ui?.sentences?.get(p.paragraphIndex)?.firstOrNull { it.span == p.sentence }
     val ex = explain[p.paragraphIndex to p.sentence]
     // 시트는 화면의 2/3까지만: 위쪽에 누른 단어(강조)가 계속 보이게 하고 나머지는 시트 안에서 스크롤.
