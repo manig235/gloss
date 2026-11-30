@@ -89,15 +89,17 @@ desktop/
   UI는 `Reader.tsx`를 재사용하고 장 이동·목차만 더한다(`reader.ui`의 JSON에 BookUi를 싣는 것은 `ReaderHub.encodeUi`에서).
 - 홈 [책] 탭 자리: `ui/src/Home.tsx`(주석 있음). `settings.homeTab`은 이미 저장된다.
 
-### Mac(서명·공증·GitHub Actions)
+### Mac(서명·공증·GitHub Actions) — 2단계에서 함
 
-- OS 중립으로 해 둔 것: 데이터 폴더(`~/Library/Application Support/Gloss`), 키체인 저장(`Secrets.kt`, `security` 명령 — 값이 프로세스 인자로
-  잠깐 보이므로 JNA Security.framework로 바꾸기를 권장), `backend.cjs`의 앱 폴더(`process.resourcesPath`)·JRE(`jre/Contents/Home/bin/java`도 찾음),
-  `fetch_codex.py mac-arm64 mac-x64`(압축 SHA-256 고정), `DesktopRuntime.PINNED`의 macOS 실행 파일 해시, `updates.cjs`의
-  `gloss-mac-<arch>-v<버전>.dmg` 이름(바꾸면 여기만).
-- 할 일: `package_mac.py`(Electron darwin zip + `Contents/Resources/{app,lib,jre,runtime/mac-<arch>}`), Developer ID 서명(Codex 두 실행 파일과
-  JRE 포함, hardened runtime; 다시 서명하면 `PINNED` 값을 새로 고친다), 공증·staple, dmg, `.github/workflows`(Mac 러너). 창을 닫으면 앱도 끈다(main.cjs).
-- 릴리스: `windows-v*`/`mac-v*` 태그, 안드로이드 Latest를 건드리지 않게 `--latest=false`(영민이 windows-preview.yml 참고).
+- `scripts/package_mac.py --arch arm64|x64`: Electron darwin zip + `Contents/Resources/{app,lib,jre/Contents/Home,runtime/mac-<arch>,gloss.icns}`,
+  안쪽부터 Developer ID 서명(jar 안 JNA·sqlite 네이티브, JRE, Electron 프레임워크·Helper; hardened runtime, `scripts/mac/*.entitlements`),
+  notarytool 공증·staple, dmg(`gloss-mac-<arch>-v<버전>.dmg`). 인증서가 없으면 ad-hoc. Linux에서는 `--stage-only`(조립)·`--plan`(서명 명령 출력).
+  검사는 `scripts/verify_mac_package.py`(macOS에서 `--signed --run`이면 codesign·spctl·staple·동봉 java로 백엔드 시작까지).
+- Codex: 공식 Mac 실행 파일은 OpenAI Developer ID·hardened runtime·타임스탬프로 이미 서명돼 있어 다시 서명하지 않는다 → `PINNED` 그대로.
+  `--resign-codex`면 공식 해시 확인 뒤 다시 서명하고 새 해시를 jar 자원 `codex-pins.json`에 넣는다(`DesktopRuntime.allowedHashes`).
+- 키체인: `MacKeychain.kt`(Security.framework를 JNA로, 값이 프로세스 인자에 안 보임). 업데이트 확인은 Rosetta로 도는 x64 앱에 arm64 dmg를 권한다.
+- 릴리스: `.github/workflows/desktop-release.yml`(`windows-v*`/`mac-v*` 태그, `--latest=false`). 비밀값·인증서·순서는 `docs/release.md`.
+- **못 해 본 것(Mac 없음)**: 실제 codesign·공증·dmg·Gatekeeper, 서명된 JVM의 JIT·JNA 로드, 키체인 실측, Mac 화면, Actions 실제 실행.
 
 ## 알아 둘 것
 

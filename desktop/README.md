@@ -41,3 +41,38 @@ python3 desktop/scripts/verify_package.py desktop/dist/gloss-windows-x64-v<버�
 ```
 
 Electron·Temurin JRE·Codex는 SHA-256 고정으로 받는다(`desktop/build/download-cache`). 버전은 `ui/package.json`과 `build.gradle.kts`를 같이 올린다.
+
+## Mac 앱(dmg)
+
+arm64(Apple Silicon)와 x64(Intel)를 따로 만든다: `desktop/dist/gloss-mac-<arch>-v<버전>.dmg`. 서명·공증·dmg는 Mac에서만 되고,
+보통은 GitHub Actions(`.github/workflows/desktop-release.yml`)가 한다. 인증서 발급·비밀값·릴리스 순서는 `docs/release.md`의 "PC 앱".
+
+```bash
+./gradlew -p desktop test stageLib && npm --prefix desktop/ui ci && npm --prefix desktop/ui run build
+# 어느 OS에서나: 앱 번들 조립과 구조 검사, 서명 순서 보기
+python3 desktop/scripts/package_mac.py --arch arm64 --stage-only      # → desktop/build/mac-arm64/Gloss.app
+python3 desktop/scripts/verify_mac_package.py --arch arm64 desktop/build/mac-arm64/Gloss.app
+python3 desktop/scripts/package_mac.py --arch arm64 --plan            # codesign 명령을 찍기만
+python3 -m unittest discover -s desktop/scripts -p 'test_*.py'
+# Mac에서: 서명(인증서 없으면 ad-hoc)·공증·dmg와 실행 검사
+MAC_SIGN_IDENTITY="Developer ID Application: … (팀ID)" APPLE_API_KEY_PATH=… APPLE_API_KEY_ID=… APPLE_API_ISSUER=… \
+  python3 desktop/scripts/package_mac.py --arch arm64
+python3 desktop/scripts/verify_mac_package.py --arch arm64 --signed --team 팀ID --run desktop/dist/gloss-mac-arm64-v<버전>.dmg
+```
+
+- 번들: `Gloss.app/Contents/Resources/{app, lib, jre/Contents/Home, runtime/mac-<arch>, gloss.icns}`(`backend.cjs`가 `process.resourcesPath`에서 찾는다).
+- 서명: 안쪽부터(jar 안 JNA·sqlite 네이티브 → JRE → Electron 프레임워크·Helper → 앱), hardened runtime + 타임스탬프,
+  권한은 `scripts/mac/*.entitlements`(Electron: JIT, JVM: JIT + 라이브러리 검증 끔). Codex는 OpenAI 서명 그대로(`--resign-codex`로 바꿀 수 있음).
+- 로그인 토큰은 로그인 키체인(서비스 "Gloss", `MacKeychain.kt`).
+
+### 서명 안 한(ad-hoc) dmg 열기
+
+Developer ID 인증서 없이 만든 dmg는 공증이 없어 처음 열 때 Gatekeeper가 막는다("Apple은 'Gloss'에 악성 코드가 없음을 확인할 수 없습니다").
+
+1. dmg를 열고 Gloss를 응용 프로그램(Applications)으로 끌어 놓는다.
+2. Gloss를 한 번 실행해 경고를 닫는다.
+3. 시스템 설정 → 개인정보 보호 및 보안 → 아래쪽 "'Gloss'이(가) 차단되었습니다" 옆 **그래도 열기** → 암호 입력.
+   (macOS 14 이하는 Finder에서 Control-클릭 → 열기로도 된다.)
+4. 그래도 안 되면 터미널: `xattr -dr com.apple.quarantine /Applications/Gloss.app`
+
+ad-hoc 앱은 업데이트할 때마다 키체인 접근을 다시 물을 수 있다("항상 허용"). Developer ID로 서명한 배포본은 이 과정이 없다.
