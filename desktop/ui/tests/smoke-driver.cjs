@@ -1,8 +1,38 @@
 // smoke.cjs가 Electron main 안에서 불러 쓰는 진행 스크립트. UI를 실제 클릭·입력으로 움직이고 화면을 찍는다.
 const fs = require('node:fs');
 const path = require('node:path');
+const http = require('node:http');
+const {nativeImage, session} = require('electron');
 
-module.exports = ({app, window}) => {
+// 앱 안 브라우저 점검용 가짜 기사 사이트(127.0.0.1, 이 PC 밖으로 나가지 않음).
+const PARAS = [
+  'The city council voted on Tuesday to expand late-night bus service across the northern districts, a decision that transit advocates had sought for nearly a decade.',
+  'Officials said the new routes would begin running in March and would mitigate the long waits that shift workers have described as one of the biggest obstacles to getting home safely.',
+  'The plan, which passed by a vote of nine to four, will be paid for in part by a modest increase in parking fees downtown, a measure that drew sharp criticism from several business groups.',
+  'Opponents argued that the fee increase would inflict collateral damage on small shops that are still recovering, while supporters said the change was long overdue for residents without cars.',
+  'Transit planners expect ridership on the expanded routes to rise steadily over the first year, and they intend to publish monthly figures so that the public can judge whether the service is working.',
+  'The mayor, who championed the proposal during her campaign, called the vote a turning point and promised that further improvements to weekend service would follow before the end of next year.',
+];
+const page = (title, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><meta property="og:type" content="article"><meta property="og:title" content="${title}"></head>
+<body><header><nav><a href="/">Home</a> <a href="/world">World</a></nav></header><main><article><h1>${title}</h1><p class="byline">By Jane Doe</p>${body}</article></main><footer>Copyright Example News</footer></body></html>`;
+function fakeSite() {
+  const server = http.createServer((req, res) => {
+    const send = html => { res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(html); };
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (url.pathname === '/news/2026/11/30/council-buses') {
+      // "가져오는 중" 화면을 찍을 수 있게 조금 늦게 준다.
+      setTimeout(() => send(page('Council votes to expand late-night buses', PARAS.map(p => `<p>${p}</p>`).join(''))), 1500);
+    } else if (url.pathname === '/premium/story') {
+      // 구독 벽: 쿠키(로그인)가 있으면 전체 기사.
+      const subscribed = /(^|;\s*)sub=1/.test(req.headers.cookie || '');
+      if (subscribed) send(page('Members-only: How the river was cleaned', PARAS.map(p => `<p>${p.replace('bus', 'boat')}</p>`).join('')));
+      else send(page('Members-only: How the river was cleaned', `<p>${PARAS[0]}</p><div class="paywall" style="position:fixed;bottom:0;left:0;right:0;height:200px;background:#fff">Subscribe to continue reading. Already a subscriber? Log in.</div>`));
+    } else { res.writeHead(404); res.end('not found'); }
+  });
+  return new Promise(r => server.listen(0, '127.0.0.1', () => r(server)));
+}
+
+module.exports = ({app, window, browser}) => {
   const shots = process.env.GLOSS_SHOTS;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const w = () => window();
@@ -29,6 +59,27 @@ module.exports = ({app, window}) => {
       if (!el) return null; el.scrollIntoView({block: 'center'}); const r = el.getBoundingClientRect();
       return {x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2)}; })()`);
   }
+  // 앱 안 브라우저 창(도구 막대 + 사이트)을 한 장으로.
+  async function shotBrowser(name) {
+    await sleep(500);
+    const cur = browser.current(); if (!cur) throw Error('브라우저 창이 없어요');
+    const a = await cur.bar.webContents.capturePage(), b = await cur.site.webContents.capturePage();
+    const sa = a.getSize(), sb = b.getSize();
+    let image = b;
+    if (sa.width === sb.width) image = nativeImage.createFromBitmap(Buffer.concat([a.toBitmap(), b.toBitmap()]), {width: sa.width, height: sa.height + sb.height});
+    fs.writeFileSync(path.join(shots, `${String(++n).padStart(2, '0')}-${name}.png`), image.toPNG());
+  }
+  async function waitBrowser(test, what, timeout = 30000) {
+    const until = Date.now() + timeout;
+    while (Date.now() < until) { const st = browser.snapshot(); if (test(st)) return st; await sleep(150); }
+    throw Error('기다리다 시간 초과: ' + what + ' ' + JSON.stringify(browser.snapshot()));
+  }
+  async function typeInto(selector, text) {
+    await waitFor(`!!document.querySelector(${JSON.stringify(selector)})`, selector);
+    await js(`document.querySelector(${JSON.stringify(selector)}).focus()`);
+    w().webContents.insertText(text);
+    await waitFor(`document.querySelector(${JSON.stringify(selector)}).value === ${JSON.stringify(text)}`, '입력 ' + selector);
+  }
   const mouse = (type, p) => w().webContents.sendInputEvent({type, x: p.x, y: p.y, button: 'left', clickCount: 1});
   async function key(code) { for (const type of ['keyDown', 'char', 'keyUp']) w().webContents.sendInputEvent({type, keyCode: code}); }
 
@@ -38,9 +89,103 @@ module.exports = ({app, window}) => {
       w().show();
       await waitFor(`document.readyState === 'complete' && !!document.querySelector('.onboarding, .app')`, '첫 화면');
       await shot('onboarding');
+      // 첫 실행: 환영 → 매체 → 주제 → 로그인(PC는 알림 단계 없음).
+      await click('button', '시작하기');
+      await waitFor(`document.querySelectorAll('.source-tile').length >= 10`, '매체 격자');
+      await click('.source-tile', 'Guardian');
+      await click('.source-tile', 'BBC');
+      await click('.source-tile', 'NYT');
+      await waitFor(`document.querySelector('.source-note')?.textContent.includes('nytimes.com/passes')`, 'NYT 안내');
+      await sleep(2500); // 파비콘(네트워크가 되면)
+      await shot('onboarding-sources');
+      await click('button', '3곳 선택');
+      await click('.topic-chips button', '세계');
+      await click('.topic-chips button', '기술');
+      await waitFor(`[...document.querySelectorAll('.topic-chips button')].filter(b => b.getAttribute('aria-pressed') === 'true').length === 2`, '주제 2개');
+      await shot('onboarding-topics');
+      await click('button', '다음');
+      await waitFor(`!!document.querySelector('.account-card')`, '로그인 단계');
+      await shot('onboarding-login');
       await click('button', '나중에 할게요');
       await waitFor(`!!document.querySelector('.home')`, '홈');
+      // 오늘의 기사: 네트워크가 되면 실제 RSS, 아니면 "가져오지 못했어요".
+      await waitFor(`!!document.querySelector('.featured-card:not(.skeleton), .empty-card')`, '오늘의 기사', 60000);
+      await sleep(1500);
       await shot('home');
+      const live = await js(`!!document.querySelector('.featured-card:not(.skeleton)')`);
+      console.log('smoke: 오늘의 기사 ' + (live ? await js(`document.querySelector('.featured-title').textContent`) : '(네트워크 없음)'));
+      // GLOSS_SMOKE_LIVE=1: 오늘의 기사 중 무료 매체(Guardian·BBC) 기사를 실제로 열어 본문을 가져온다(네트워크).
+      if (live && process.env.GLOSS_SMOKE_LIVE === '1') {
+        const picked = await js(`(() => { const el = [...document.querySelectorAll('.featured-card, .pick-row')].find(e => /Guardian|BBC/.test(e.querySelector('.featured-meta, .pick-meta')?.textContent || '')); if (!el) return null; const t = el.querySelector('.featured-title, .pick-title').textContent; el.click(); return t; })()`);
+        if (picked) {
+          console.log('smoke: 실제 기사 열기 ' + picked);
+          await waitFor(`!!document.querySelector('.reader-title') && document.querySelectorAll('.reader-paragraph').length >= 3`, '실제 기사 읽기', 60000);
+          await sleep(1500);
+          console.log('smoke: 실제 기사 문단 ' + await js(`document.querySelectorAll('.reader-paragraph').length`) + '개, 제목 ' + await js(`document.querySelector('.reader-title').textContent`));
+          await shot('live-article-reader');
+          await click('.nav-item', '홈');
+          await waitFor(`!!document.querySelector('.featured-card:not(.skeleton), .empty-card')`, '홈으로', 60000);
+        }
+        // 매체 홈 둘러보기(BBC) → 기사 하나로 이동 → "이 기사 읽기".
+        await click('.source-chip', 'BBC');
+        await waitBrowser(st => st.phase === 'browse' && st.reason === 'MANUAL' && !st.loading, 'BBC 홈', 60000);
+        browser.current().win.setSize(1120, 760);
+        await shotBrowser('live-browse-home');
+        const href = await browser.current().site.webContents.executeJavaScript(`(() => { const a = [...document.querySelectorAll('a[href*="/news/articles/"]')][0]; if (!a) return null; a.click(); return a.href; })()`);
+        console.log('smoke: BBC 홈에서 고른 기사 ' + href);
+        if (href) {
+          await sleep(1000);
+          await waitBrowser(st => !st.loading, 'BBC 기사 불러오기', 60000);
+          await sleep(1500);
+          browser.control('browser', 'extract');
+          await waitFor(`!!document.querySelector('.reader-title') && document.querySelectorAll('.reader-paragraph').length >= 3`, 'BBC 기사 읽기', 60000);
+          console.log('smoke: 직접 고른 기사 문단 ' + await js(`document.querySelectorAll('.reader-paragraph').length`) + '개');
+          await shot('live-browse-reader');
+        } else browser.control('browser', 'close');
+        await click('.nav-item', '홈');
+        await waitFor(`!!document.querySelector('.featured-card:not(.skeleton), .empty-card')`, '홈으로', 60000);
+      }
+
+      // 링크 붙여넣기 → 앱 안 브라우저(숨김)에서 본문 추출 → 저장 → 읽기 화면.
+      const site = await fakeSite();
+      const base = `http://127.0.0.1:${site.address().port}`;
+      await typeInto('.url-form input', `Read this ${base}/news/2026/11/30/council-buses?utm_source=x`);
+      await click('.url-form button', '열기');
+      await waitFor(`document.querySelector('.opening-card')?.textContent.includes('기사를 가져오는 중')`, '가져오는 중');
+      await shot('article-fetching');
+      await waitFor(`document.querySelector('.reader-title')?.textContent.includes('Council votes')`, '가져온 기사 읽기', 40000);
+      await waitFor(`document.querySelectorAll('.reader-paragraph').length === 6`, '문단 6개');
+      await sleep(1200);
+      await shot('article-reader');
+      if (browser.current()) throw Error('저장 뒤에도 브라우저 창이 남았어요');
+
+      // 구독 벽 기사: 창을 보여 주고 → (로그인 = 쿠키) → 본문 가져오기 → 읽기 화면.
+      await click('.nav-item', '홈');
+      await typeInto('.url-form input', `${base}/premium/story`);
+      await click('.url-form button', '열기');
+      await waitBrowser(st => st.phase === 'browse' && st.reason === 'PAYWALL', '구독 벽 창');
+      browser.current().win.setSize(1120, 760); // headless 창은 처음 크기를 무시한다
+      await waitFor(`document.querySelector('.opening-card')?.textContent.includes('브라우저 창에서')`, '앱 화면 안내');
+      await shot('article-paywall-app');
+      await shotBrowser('article-paywall-browser');
+      await browser.current().site.webContents.executeJavaScript(`document.cookie = 'sub=1; max-age=86400; path=/'`);
+      browser.control('browser', 'reload');
+      await sleep(1500);
+      browser.control('browser', 'extract');
+      await waitFor(`document.querySelector('.reader-title')?.textContent.includes('Members-only')`, '구독 기사 읽기', 40000);
+      const cookies = await session.fromPartition('persist:source-web').cookies.get({name: 'sub'});
+      if (!cookies.length) throw Error('브라우저 로그인(쿠키)이 남지 않았어요');
+      await shot('article-paywall-reader');
+      // 이미 저장한 기사는 브라우저 없이 바로 연다.
+      await click('.nav-item', '홈');
+      await typeInto('.url-form input', `${base}/news/2026/11/30/council-buses`);
+      await click('.url-form button', '열기');
+      await waitFor(`document.querySelector('.reader-title')?.textContent.includes('Council votes')`, '저장한 기사 바로');
+      site.close();
+      await click('.nav-item', '홈');
+      await waitFor(`document.querySelectorAll('.article-row').length >= 3`, '읽은 기사 목록');
+      await js(`document.querySelector('.page.home').scrollTop = 99999`);
+      await shot('home-after-articles');
 
       await click('.article-row', '샘플 기사');
       await waitFor(`document.querySelectorAll('.reader-paragraph').length >= 6`, '본문');
@@ -81,6 +226,15 @@ module.exports = ({app, window}) => {
       await click('.nav-item', '설정');
       await waitFor(`!!document.querySelector('.settings')`, '설정');
       await shot('settings');
+      // 설정: 매체별 주제 덮어쓰기(BBC만 따로).
+      const bbcRow = `[...document.querySelectorAll('.override-row')].find(r => r.textContent.includes('BBC'))`;
+      await waitFor(`document.querySelectorAll('.override-row').length === 3`, '매체별 주제');
+      await js(`${bbcRow}.querySelector('[role=switch], button').click()`);
+      await waitFor(`${bbcRow}.querySelectorAll('.topic-chips button').length > 0`, 'BBC 주제 칩');
+      await js(`[...${bbcRow}.querySelectorAll('.topic-chips button')].find(b => b.textContent === '세계').click()`);
+      await waitFor(`${bbcRow}.textContent.includes('이 매체만 따로') && [...${bbcRow}.querySelectorAll('.topic-chips button')].filter(b => b.getAttribute('aria-pressed') === 'true').length === 1`, '덮어쓰기');
+      await js(`${bbcRow}.scrollIntoView({block: 'center'})`);
+      await shot('settings-articles');
       console.log('smoke: ok');
       app.exit(0);
     } catch (e) {

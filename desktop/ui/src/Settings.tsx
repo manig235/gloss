@@ -2,10 +2,11 @@ import {useEffect, useState} from 'react';
 import {Button, Select, Option} from '@montage-ui/core';
 import {call, control, type AppState} from './api';
 import {Account} from './Account';
+import {ArticleSettings} from './ArticleSettings';
 
 type Model = {model: string; displayName: string; isDefault: boolean};
 
-/** 설정: ChatGPT 로그인, AI 모델(기본 "자동" = 쓸 수 있는 모델 중 가장 빠른 것), 버전·업데이트. 알림 설정은 PC에 없다(스펙). */
+/** 설정: ChatGPT 로그인, AI 모델(기본 "자동" = 쓸 수 있는 모델 중 가장 빠른 것), 매체·주제, 버전·업데이트. 알림 설정은 PC에 없다(스펙). */
 export function Settings({state}: {state: AppState}) {
   const [models, setModels] = useState<Model[]>([]);
   const [loadingModels, setLoadingModels] = useState(false);
@@ -34,6 +35,7 @@ export function Settings({state}: {state: AppState}) {
       </Select>
       {!loggedIn && <p className="muted small">로그인하면 다른 모델도 고를 수 있어요.</p>}
     </section>
+    <ArticleSettings/>
     <section className="settings-section">
       <h2>정보</h2>
       <p className="muted">Gloss {state.version} · {state.platform} · Codex {state.codex.available ? 'rust-v0.170.0' : '없음'}</p>

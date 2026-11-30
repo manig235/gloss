@@ -4,9 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {StringDecoder} = require('node:string_decoder');
-const {validCall, isAuthLink, isExternalLink} = require('./validation.cjs');
+const {validCall, validArticleControl, isAuthLink, isExternalLink} = require('./validation.cjs');
 const {appHome, dataHome, startBackend} = require('./backend.cjs');
 const {createUpdater} = require('./updates.cjs');
+const {createArticleBrowser} = require('./browser.cjs');
 
 app.setName('Gloss');
 const home = appHome(app);
@@ -97,8 +98,12 @@ ipcMain.handle('call', (event, action, params) => {
   if (!trusted(event) || !validCall(action, params)) throw Error('Denied');
   return request(action, params);
 });
+// 앱 안 브라우저(기사 로그인·본문 가져오기, browser.cjs).
+const articleBrowser = createArticleBrowser({request, mainWindow: () => main, publish: publishEvent, dist: path.dirname(entry)});
+
 ipcMain.handle('control', async (event, action, value) => {
   if (!trusted(event)) throw Error('Denied');
+  if (articleBrowser.handles(action)) { if (!validArticleControl(action, value)) throw Error('Denied'); return articleBrowser.control(action, value); }
   switch (action) {
     case 'exportCsv': { const r = await request('vocab.csv'); return saveText(r.name, r.text, [{name: 'CSV', extensions: ['csv']}]); }
     case 'exportVocab': { const r = await request('vocab.export'); return saveText(r.name, r.text, [{name: 'Gloss 단어장', extensions: ['json']}]); }
@@ -127,7 +132,7 @@ else {
     launchBackend();
     createWindow();
     // 개발용 자동 점검(tests/smoke.cjs): 배포본에서는 쓰지 않는다.
-    if (!app.isPackaged && process.env.GLOSS_SMOKE_SCRIPT) require(path.resolve(process.env.GLOSS_SMOKE_SCRIPT))({app, window: () => main, request});
+    if (!app.isPackaged && process.env.GLOSS_SMOKE_SCRIPT) require(path.resolve(process.env.GLOSS_SMOKE_SCRIPT))({app, window: () => main, request, browser: articleBrowser});
     if (!process.env.GLOSS_NO_UPDATE_CHECK) { void updater.check(); setInterval(() => void updater.check(), 60 * 60 * 1000).unref(); }
   }).catch(() => { dialog.showErrorBox('Gloss', '앱을 실행하지 못했어요. 압축을 모두 푼 뒤 다시 실행해 주세요.'); app.quit(); });
 }
