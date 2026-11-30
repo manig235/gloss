@@ -48,14 +48,34 @@ function __glossExtract(phrases) {
       // Readability 전에 사진 설명·뉴스레터·관련 기사 상자를 뺀다(본문을 통째로 지우지 않게 짧은 것만).
       var junkSel = 'figcaption,aside,[aria-hidden="true"],[class*="caption" i],[class*="credit" i],' +
         '[class*="newsletter" i],[class*="promo" i],[class*="related" i],[class*="advert" i],[class*="ad-slot" i],' +
-        '[class*="share" i],[class*="social" i],[data-testid*="newsletter" i],[data-component*="newsletter" i]';
+        '[class*="share" i],[class*="social" i],[data-testid*="newsletter" i],[data-component*="newsletter" i],' +
+        '[data-component*="ad-slot" i],[data-component*="advertisement" i]';
       out.removed = 0;
-      clone.querySelectorAll(junkSel).forEach(function (e) {
-        if ((e.textContent || '').replace(/\s+/g, ' ').length < 600 && e.tagName !== 'BODY' && e.tagName !== 'ARTICLE' && e.tagName !== 'MAIN') {
-          e.remove(); out.removed++;
-        }
-      });
+      var dropJunk = function (root) {
+        root.querySelectorAll(junkSel).forEach(function (e) {
+          if ((e.textContent || '').replace(/\s+/g, ' ').length < 600 && e.tagName !== 'BODY' && e.tagName !== 'ARTICLE' && e.tagName !== 'MAIN') {
+            e.remove(); out.removed++;
+          }
+        });
+      };
+      dropJunk(clone);
+      // Readability가 고치기 전의 <article>(페이지에 하나일 때만) — 아래 대체 판단에 쓴다.
+      var articles = document.querySelectorAll('article');
+      var whole = articles.length === 1 ? articles[0].cloneNode(true) : null;
       art = new Readability(clone, { charThreshold: 250, keepClasses: false }).parse();
+      // 광고 칸 때문에 본문이 여러 상자로 나뉜 페이지(창을 보여 줄 때의 BBC 등)에서는 Readability가 한 상자만 고른다.
+      // <article> 안 문단 글자가 고른 본문보다 훨씬 많으면 <article> 전체를 본문으로 쓴다.
+      if (whole) {
+        dropJunk(whole);
+        var pText = 0;
+        whole.querySelectorAll('p').forEach(function (p) { pText += (p.textContent || '').trim().length; });
+        var got = art ? (art.textContent || '').length : 0;
+        if (pText >= 1500 && got < pText * 0.6) {
+          art = art || {};
+          art.content = whole.innerHTML;
+          out.wholeArticle = true;
+        }
+      }
     } catch (e) { out.error = String(e); }
 
     out.title = (art && art.title) || meta('meta[property="og:title"]') || document.title || '';
