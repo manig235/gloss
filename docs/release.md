@@ -11,9 +11,9 @@
 
 ## PC 앱(Windows·Mac)
 
-GitHub Actions `.github/workflows/desktop-release.yml`가 만든다. 태그 `windows-v<버전>` → Windows ZIP, `mac-v<버전>` → Mac dmg 두 개(arm64·x64).
+GitHub Actions `.github/workflows/desktop-release.yml`가 만든다. 태그 `windows-v<버전>` → Windows 설치 파일(.exe)과 ZIP, `mac-v<버전>` → Mac dmg 두 개(arm64·x64).
 릴리스는 `--latest=false`로 공개해 안드로이드 앱이 보는 `releases/latest`(`v<버전>`)를 건드리지 않는다(바뀌면 작업이 실패로 알린다).
-PC 앱은 시작할 때·6시간마다 자기 OS 태그의 정확한 자산(`gloss-windows-x64-v*.zip`, `gloss-mac-<arm64|x64>-v*.dmg`)만 보고 새 버전을 알린다.
+PC 앱은 시작할 때·6시간마다 자기 OS 태그의 정확한 자산(`gloss-windows-x64-setup-v*.exe`·`gloss-windows-x64-v*.zip`, `gloss-mac-<arm64|x64>-v*.dmg`)만 보고 새 버전을 알린다.
 
 ### 내는 순서
 
@@ -62,4 +62,4 @@ Apple Developer Program 계정(spec: 이미 있는 같은 계정)의 **Account H
 7. 인증서가 생기기 전에 Mac 빌드를 서명 없이 내려면 `gh variable set GLOSS_MAC_ALLOW_UNSIGNED --body true`(받은 사람은 Gatekeeper 우회가 필요).
    인증서를 넣은 뒤에는 이 변수를 지운다(`gh variable delete GLOSS_MAC_ALLOW_UNSIGNED`).
 
-Windows는 코드 서명 없이 ZIP으로 낸다(SmartScreen "추가 정보 → 실행"). 서명 인증서가 생기면 같은 작업에 더한다.
+Windows는 코드 서명 없이 설치 파일(`package_installer.py`, 사용자별 설치)과 ZIP으로 낸다(SmartScreen "추가 정보 → 실행"). 서명 인증서가 생기면 같은 작업에 더한다.

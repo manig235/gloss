@@ -20,6 +20,7 @@
 | 기사(2단계) | 첫 실행 매체(파비콘 실행 시 받기)·주제, 오늘의 기사(공식 RSS, 안드로이드 `TodayRepository` 그대로), 링크 붙여넣기, 매체 홈 둘러보기, 앱 안 브라우저(매체별 영구 partition, 숨김 추출 → 유료 벽이면 창+로그인) | `ArticlesFlowTest`(`GLOSS_LIVE=1`이면 실제 BBC RSS·오늘의 기사·파비콘), `articles.test.cjs`, smoke(가짜 기사 사이트로 추출·구독 벽·쿠키 유지; `GLOSS_SMOKE_LIVE=1`이면 실제 Guardian/BBC 기사·BBC 홈 둘러보기) |
 | 업데이트 확인 | GitHub releases에서 `windows-v*`/`mac-v*` 태그의 정확한 자산만(안드로이드 Latest 안 씀), 홈 배너 → 브라우저로 받기 | `shell.test.cjs` |
 | Windows ZIP | Electron+아이콘/버전 정보, Temurin JRE 17, Codex, lib, 라이선스, SHA256SUMS | `package_windows.py` + `verify_package.py`, ZIP의 UI·lib로 smoke(Linux JVM) |
+| Windows 설치 프로그램 | ZIP 내용물을 설치하는 NSIS exe(사용자별 설치·바로가기·제거 등록·덮어 설치) | `package_installer.py`(만든 뒤 7z로 풀어 ZIP과 비교). **Windows 실행은 안 해 봄** |
 
 **못 해 본 것**: Windows·Mac 실기기 실행(Gloss.exe), 실제 ChatGPT 로그인·분석 품질, DPAPI·키체인 실측, 한글 IME 실측, 고배율·다크 모드 화면.
 
@@ -37,7 +38,7 @@ desktop/
     DesktopCodex.kt     Codex 찾기·해시 확인·실행 환경(CodexHost 구현)
     Analyzers.kt        로그인 여부로 Codex/오프라인 고르기, 가짜 결과 지우기
     JdbcGlossDb.kt / FilePrefs.kt / Secrets.kt / Paths.kt
-  scripts/  fetch_codex.py · package_windows.py · verify_package.py · brand_windows.mjs · env.sh
+  scripts/  fetch_codex.py · package_windows.py · verify_package.py · package_installer.py · brand_windows.mjs · env.sh
   ui/electron/  main.cjs(창·IPC·파일 대화상자·업데이트) · backend.cjs(Java/lib/데이터 폴더 찾기) · validation.cjs · updates.cjs · preload.cjs
   ui/src/   App(메뉴·라우팅) · Home · Reader + WordPanel · Vocab · Review(+wordSlots.ts) · Settings · Onboarding · Account · api.ts(타입)
 ```
@@ -83,7 +84,7 @@ desktop/
 
 ### 책(Standard Ebooks 받기, 성경) — 2단계에서 붙임
 
-- 되는 것: 홈 [책] 탭(이어 읽기 → 소설 서재 18권 → 성경), 소설 받기(앱 코드가 `?source=download` EPUB 한 권 → kxml2로 파싱 → DB, EPUB 삭제,
+- 되는 것: 홈 [책] 탭(이어 읽기 → 소설 서재 43권 → 성경), 소설 받기(앱 코드가 `?source=download` EPUB 한 권 → kxml2로 파싱 → DB, EPUB 삭제,
   진행률·실패/중단 시 다시 받기·삭제), 상세·목차(단편집 편 목록+검색), 성경 권/장 격자(읽은 장), 책 읽기(장 단위/한번에 읽기, 책마다 기억,
   읽던 위치는 실제로 바뀔 때만, 마지막 문단이 보이면 읽음, 보이는 문단+뒤 2개만 분석), 성경 절 번호·소제목·시 들여쓰기·각주(대체 번역 기울임,
   다른 구절로 이동)·설정 "성경 각주 표시", 카드 출처 "Pooh · 2장"/"Genesis 1:1"과 단어장 "책에서 보기".
@@ -114,4 +115,8 @@ desktop/
 - `GLOSS_CODEX`로 Codex 경로를 직접 줄 수 있다(개발). `GLOSS_DESKTOP_HOME`은 앱 폴더(jre·lib·runtime).
 - 렌더러 → 셸 오류는 "Error invoking remote method…"로 감싸져 오니 `api.ts`의 `errorText`로 푼다.
 - Linux에서 창 없이 Electron을 돌릴 때는 `--ozone-platform=headless --disable-gpu`(smoke가 그렇게 한다). 사용자의 실제 화면에 창을 띄우지 않는다.
-- 설치 프로그램(.exe, 영민이 `package_installer.py`·electron-builder 방식)은 아직 없다. `updates.cjs`는 `gloss-windows-x64-setup-v*.exe`도 받는다.
+- 설치 프로그램(.exe): `scripts/package_installer.py`가 검증된 ZIP을 NSIS 3.0.4.1(고정 해시로 받은 Linux용 makensis, electron-builder는 안 씀)로 묶는다
+  → `dist/gloss-windows-x64-setup-v<버전>.exe`(`updates.cjs`가 ZIP과 함께 받는 이름). 사용자별 설치(`%LOCALAPPDATA%\Programs\Gloss`), 바로가기,
+  제거 등록, 덮어 설치, 제거 때 사용자 데이터 유지. 만들 때 exe를 풀어 ZIP과 파일별 SHA-256을 비교한다. 자세한 것은 `desktop/README.md`.
+  **못 해 본 것**: Windows에서 실제 설치·덮어 설치·제거, 실행 중 감지, 한국어 화면 모양, SmartScreen(서명 없음).
+  남은 것: `.github/workflows/desktop-release.yml`은 아직 ZIP만 올린다(설치 파일을 릴리스에 넣으려면 작업에 한 단계 추가), 코드 서명.

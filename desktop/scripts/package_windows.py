@@ -11,7 +11,7 @@
 
 내려받는 것(Electron·JRE·Codex)은 모두 SHA-256을 고정해 확인한다. 업로드·배포는 하지 않는다.
 결과: desktop/dist/gloss-windows-x64-v<버전>.zip(+ .sha256). 압축을 풀고 Gloss\\Gloss.exe를 실행한다.
-설치 프로그램(.exe)은 아직 없다(영민이 package_installer.py 방식을 다음 담당이 더할 수 있다; updates.cjs는 둘 다 받는다).
+설치 프로그램(.exe)은 이 ZIP으로 package_installer.py가 만든다(updates.cjs는 둘 다 받는다).
 """
 from __future__ import annotations
 

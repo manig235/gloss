@@ -45,6 +45,25 @@ python3 desktop/scripts/verify_package.py desktop/dist/gloss-windows-x64-v<버�
 
 Electron·Temurin JRE·Codex는 SHA-256 고정으로 받는다(`desktop/build/download-cache`). 버전은 `ui/package.json`과 `build.gradle.kts`를 같이 올린다.
 
+### Windows 설치 프로그램(.exe)
+
+위에서 만든 ZIP의 내용물을 그대로 설치하는 NSIS 설치 파일. 이 Linux에서 만든다(wine 불필요, `7z` 필요).
+
+```bash
+python3 desktop/scripts/package_installer.py      # → desktop/dist/gloss-windows-x64-setup-v<버전>.exe (+ .sha256), 10~15분(LZMA solid)
+python3 desktop/scripts/package_installer.py --verify desktop/dist/gloss-windows-x64-setup-v<버전>.exe   # 검사만 다시
+```
+
+- 도구: NSIS 3.0.4.1(electron-builder-binaries 묶음의 Linux·Mac용 `makensis`)을 SHA-256 고정으로 받아 임시 폴더에 풀어 쓴다.
+  만든 NSIS 스크립트는 `desktop/build/installer/gloss.nsi`에 남는다(원본은 `package_installer.py`의 `script()`).
+- 설치: 사용자별(관리자 권한 없음), 기본 `%LOCALAPPDATA%\Programs\Gloss`, 시작 메뉴 바로가기 + (처음 설치 때만) 바탕화면 바로가기,
+  "앱 및 기능" 제거 등록(`HKCU\…\Uninstall\Gloss`). 화면 문구는 한국어. 조용한 설치는 `setup.exe /S [/D=폴더]`.
+- 업데이트: 새 설치 파일을 실행하면 등록된 폴더에 덮어 설치한다(옛 프로그램 폴더 `jre`·`lib`·`resources` 등을 먼저 지움). Gloss가 실행 중이면 닫으라고 안내한다.
+- 제거: 설치한 이름만 지운다. 사용자 데이터 `%LOCALAPPDATA%\Gloss`(단어장·설정·로그인)는 남긴다.
+- 만든 뒤 스크립트가 exe를 7z로 풀어 파일 목록·크기·SHA-256이 ZIP과 같은지 검사한다. **Windows에서 실제 설치·제거는 못 해 봤다.**
+- 코드 서명이 없어 처음 실행할 때 SmartScreen이 막는다("추가 정보 → 실행").
+- 내용물(압축 전)이 1.8GB를 넘으면 멈춘다(NSIS 설치 파일은 2GB 제한).
+
 ## Mac 앱(dmg)
 
 arm64(Apple Silicon)와 x64(Intel)를 따로 만든다: `desktop/dist/gloss-mac-<arch>-v<버전>.dmg`. 서명·공증·dmg는 Mac에서만 되고,

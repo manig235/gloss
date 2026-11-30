@@ -1,4 +1,4 @@
-# PC 앱(desktop/) 빌드·배포. 태그 windows-v<버전> → Windows ZIP, mac-v<버전> → Mac dmg(arm64·x64).
+# PC 앱(desktop/) 빌드·배포. 태그 windows-v<버전> → Windows 설치 파일(.exe)·ZIP, mac-v<버전> → Mac dmg(arm64·x64).
 # 손으로 돌리면(workflow_dispatch) 빌드·검사만 하고 아티팩트로 올린다(릴리스는 만들지 않음).
 # 릴리스는 --latest=false: 안드로이드 앱의 업데이트 확인이 쓰는 releases/latest(v<버전>)를 건드리지 않는다.
 # 필요한 비밀값·인증서 발급은 docs/release.md "PC 앱" 절.
@@ -132,11 +132,11 @@ jobs:
           if-no-files-found: ignore
 
   windows:
-    name: Windows ZIP
+    name: Windows installer and ZIP
     needs: [plan, test]
     if: needs.plan.outputs.windows == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -153,7 +153,7 @@ jobs:
           path: desktop
       - uses: actions/cache@v6
         with:
-          key: desktop-downloads-windows-${{ hashFiles('desktop/scripts/package_windows.py', 'desktop/scripts/fetch_codex.py') }}
+          key: desktop-downloads-windows-${{ hashFiles('desktop/scripts/package_windows.py', 'desktop/scripts/package_installer.py', 'desktop/scripts/fetch_codex.py') }}
           path: desktop/build/download-cache
       - name: Build and verify the ZIP
         env:
@@ -164,12 +164,22 @@ jobs:
           npm --prefix desktop/ui ci
           python3 desktop/scripts/package_windows.py
           python3 desktop/scripts/verify_package.py "desktop/dist/gloss-windows-x64-v$VERSION.zip"
+      - name: Build and verify the installer
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          # NSIS(makensis)는 package_installer.py가 고정 해시로 받는다. 묶음을 풀고 설치 파일을 검사하는 데 7z가 필요하다.
+          command -v 7z >/dev/null || command -v 7zz >/dev/null || { sudo apt-get update && sudo apt-get install -y 7zip; }
+          python3 desktop/scripts/package_installer.py
+          python3 desktop/scripts/package_installer.py --verify "desktop/dist/gloss-windows-x64-setup-v$VERSION.exe"
       - uses: actions/upload-artifact@v7
         with:
           name: release-windows
           path: |
             desktop/dist/*.zip
             desktop/dist/*.zip.sha256
+            desktop/dist/*.exe
+            desktop/dist/*.exe.sha256
           retention-days: 14
           if-no-files-found: error
 
@@ -328,7 +338,7 @@ jobs:
         run: |
           shopt -s nullglob
           case "$TAG" in
-            windows-v*) title="Gloss Windows $VERSION"; assets=(release-assets/gloss-windows-x64-v"$VERSION".zip release-assets/gloss-windows-x64-v"$VERSION".zip.sha256) ;;
+            windows-v*) title="Gloss Windows $VERSION"; assets=(release-assets/gloss-windows-x64-setup-v"$VERSION".exe release-assets/gloss-windows-x64-setup-v"$VERSION".exe.sha256 release-assets/gloss-windows-x64-v"$VERSION".zip release-assets/gloss-windows-x64-v"$VERSION".zip.sha256) ;;
             mac-v*) title="Gloss Mac $VERSION"; assets=(release-assets/gloss-mac-{arm64,x64}-v"$VERSION".dmg release-assets/gloss-mac-{arm64,x64}-v"$VERSION".dmg.sha256) ;;
             *) echo "::error::알 수 없는 태그 $TAG"; exit 1 ;;
           esac
