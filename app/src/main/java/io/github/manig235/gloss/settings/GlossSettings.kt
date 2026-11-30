@@ -1,15 +1,35 @@
 package io.github.manig235.gloss.settings
 
-import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * 앱 설정(SharedPreferences). 여러 기능이 같이 읽으므로 키는 여기에만 둔다.
- * 비밀값(ChatGPT 토큰 등)은 여기 두지 않는다 — codex/ 패키지의 Keystore 저장소를 쓴다.
+ * 키-값 설정 저장소. 안드로이드는 SharedPreferences([AndroidPrefs]), PC는 desktop/의 JSON 파일 구현.
+ * SharedPreferences와 같은 모양으로 둬서 [GlossSettings]가 두 플랫폼에서 그대로 돈다.
  */
-class GlossSettings(context: Context) {
-    private val p = context.getSharedPreferences("gloss_settings", Context.MODE_PRIVATE)
+interface Prefs {
+    fun getBoolean(key: String, def: Boolean): Boolean
+    fun getInt(key: String, def: Int): Int
+    fun getString(key: String, def: String?): String?
+    fun getStringSet(key: String, def: Set<String>?): Set<String>?
+    fun contains(key: String): Boolean
+    /** [block]의 변경을 한 번에 저장한다. */
+    fun edit(block: Editor.() -> Unit)
+
+    interface Editor {
+        fun putBoolean(key: String, v: Boolean)
+        fun putInt(key: String, v: Int)
+        fun putString(key: String, v: String)
+        fun putStringSet(key: String, v: Set<String>)
+        fun remove(key: String)
+    }
+}
+
+/**
+ * 앱 설정. 여러 기능이 같이 읽으므로 키는 여기에만 둔다.
+ * 비밀값(ChatGPT 토큰 등)은 여기 두지 않는다 — codex/ 패키지의 암호화 저장소를 쓴다.
+ */
+class GlossSettings(private val p: Prefs) {
 
     /** 설정이 바뀔 때마다 올라간다. 화면은 이걸 관찰해서 다시 읽는다. */
     private val _version = MutableStateFlow(0L)
@@ -69,8 +89,8 @@ class GlossSettings(context: Context) {
         get() = p.getBoolean("show_bible_notes", true)
         set(v) = edit { putBoolean("show_bible_notes", v) }
 
-    private inline fun edit(f: android.content.SharedPreferences.Editor.() -> Unit) {
-        p.edit().apply(f).apply()
+    private fun edit(f: Prefs.Editor.() -> Unit) {
+        p.edit(f)
         _version.value++
     }
 }

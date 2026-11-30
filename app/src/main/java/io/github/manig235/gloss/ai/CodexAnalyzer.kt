@@ -1,7 +1,5 @@
 package io.github.manig235.gloss.ai
 
-import android.content.Context
-import io.github.manig235.gloss.codex.CodexAuth
 import io.github.manig235.gloss.codex.CodexLog
 import io.github.manig235.gloss.codex.CodexRuntime
 import io.github.manig235.gloss.codex.ModelCatalog
@@ -10,7 +8,8 @@ import kotlinx.coroutines.CancellationException
 import java.io.IOException
 
 /**
- * 폰 안의 Codex app-server로 기사를 분석하는 [Analyzer].
+ * 기기 안(폰·PC)의 Codex app-server로 기사를 분석하는 [Analyzer]. 플랫폼 독립: [CodexRuntime]에 실행 환경이 설치돼 있어야 한다
+ * (안드로이드 AiInit, PC desktop/의 시작 코드).
  *
  * - 요청마다 새 ephemeral 스레드(맥락이 쌓이지 않음). 프로세스는 [CodexRuntime]이 첫 요청 때 띄우고 유휴 시 내린다.
  * - 모델: [modelSetting]이 null(자동)이면 계정이 쓸 수 있는 모델 중 빠른 것 + 낮은 추론 강도. 문장 해설은 한 단계 높은 강도.
@@ -18,18 +17,13 @@ import java.io.IOException
  * - 문단 분석·즉석 조회는 strict JSON Schema(`outputSchema`)로 답을 제한하고, 그래도 망가진 답은 [JsonRepair]로 살린다.
  */
 class CodexAnalyzer(
-    context: Context,
+    /** 저장된 ChatGPT 로그인이 있는가(빠른 확인, 네트워크 없음). */
+    private val loggedIn: () -> Boolean = { runCatching { CodexRuntime.auth.stored() != null }.getOrDefault(false) },
     /** 지금 설정된 모델(null = 자동). 기본은 Graph.settings.model. */
     private val modelSetting: () -> String? = { io.github.manig235.gloss.Graph.settings.model },
     /** 사용자가 이미 아는 것으로 보는 흔한 단어 수(프롬프트 문구용). */
     private val knownCount: () -> Int = { io.github.manig235.gloss.Graph.settings.skipTopN },
 ) : Analyzer {
-
-    private val app = context.applicationContext
-
-    init {
-        CodexRuntime.init(app)
-    }
 
     override suspend fun analyzeParagraph(text: String, skipLemmas: Set<String>): ParagraphAnalysis {
         val spans = SentenceSplitter.split(text)
@@ -92,8 +86,8 @@ class CodexAnalyzer(
     }
 
     private suspend fun run(prompt: String, schema: org.json.JSONObject?, effortSteps: Int, timeoutMs: Long): String {
-        if (!CodexRuntime.isAvailable(app)) throw AnalyzerException("이 기기에서는 AI를 실행할 수 없어요(Codex 없음)")
-        if (!CodexAuth.isLoggedIn(app)) throw loginRequired()
+        if (!CodexRuntime.isAvailable()) throw AnalyzerException("이 기기에서는 AI를 실행할 수 없어요(Codex 없음)")
+        if (!loggedIn()) throw loginRequired()
         val chosen = modelSetting()
         val models = CodexRuntime.modelsOrLoad()
         val candidates: List<String?> = if (chosen != null) listOf(chosen)

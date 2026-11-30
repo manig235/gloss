@@ -1,6 +1,5 @@
 package io.github.manig235.gloss.codex
 
-import android.content.Context
 import java.io.IOException
 
 internal interface ChatGptVault {
@@ -15,15 +14,6 @@ internal class ChatGptAuthManager(
     private val refresh: (ChatGptCredentials) -> ChatGptCredentials = ChatGptOAuth::refresh,
     private val clockSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
 ) {
-    constructor(context: Context) : this(object : ChatGptVault {
-        private val store = ChatGptSecretStore(context)
-        override fun load() = synchronized(ChatGptAuthStorage.lock) {
-            store.load().also { if (it == null && store.has()) throw IOException("암호화한 ChatGPT 로그인을 읽지 못했어요. 로그아웃 후 다시 로그인해 주세요.") }
-        }
-        override fun save(value: String) = synchronized(ChatGptAuthStorage.lock) { store.save(value) }
-        override fun clear() = ChatGptAuthStorage.clear(context)
-    })
-
     private val lock = Any()
     private val refreshLock = Any()
     private var generation = 0L

@@ -1,6 +1,5 @@
 package io.github.manig235.gloss.codex
 
-import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +28,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * - 첫 요청 때 띄우고([use]), 진행 중인 요청이 없고 [keepAlive]가 false인 상태가 [IDLE_STOP_MS] 이어지면 내린다.
  *   (AnalysisQueue가 keepAlive = "열린 기사가 있음"을 넘긴다. 읽기 화면이 열려 있는 동안만 Codex가 돈다.)
- * - 프로세스가 도는 동안 [CodexService](포그라운드 서비스)를 붙잡는다. 백그라운드에서는 앱의 DNS가 막힌다.
+ * - 프로세스가 도는 동안 [CodexHost.hold]를 붙잡는다(안드로이드: 포그라운드 서비스. 백그라운드에서는 앱의 DNS가 막힌다).
+ * - 플랫폼 일(바이너리 위치·환경·서비스)은 [CodexHost]가 맡는다. 안드로이드는 [init](context), PC는 [install].
  * - ChatGPT 로그인은 앱이 Keystore에 두고, access token만 `account/login/start`(chatgptAuthTokens)로 stdio에 넘긴다.
  *   토큰 갱신 요청(`account/chatgptAuthTokens/refresh`)도 앱이 처리한다. auth.json은 만들지 않는다.
  * - 요청마다 독립된 ephemeral 스레드를 만들어 맥락이 쌓이지 않게 한다([runTurn]).
@@ -63,7 +63,7 @@ object CodexRuntime {
     /** 프로세스를 살려 둘 이유(열린 기사 등). AnalysisQueue가 설정한다. */
     @Volatile var keepAlive: () -> Boolean = { false }
 
-    private lateinit var app: Context
+    private lateinit var host: CodexHost
     internal lateinit var auth: ChatGptAuthManager
         private set
 
@@ -80,20 +80,18 @@ object CodexRuntime {
     /** 이번 앱 실행에서 계정이 거절한 모델(자동 선택에서 뒤로 보낸다). */
     val rejectedModels: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    fun init(context: Context) {
-        if (::app.isInitialized) return
-        app = context.applicationContext
-        CodexLog.init(app.filesDir)
-        auth = ChatGptAuthManager(app)
-        // 남은 평문 auth.json이 있으면 암호화 저장소로 옮기고 지운다(실패해도 앱 시작은 막지 않는다; 실행 직전에 다시 한다).
-        Thread({ runCatching { ChatGptAuthStorage.prepare(app) }.onFailure { CodexLog.line("[auth] 로그인 정보 보호 실패: ${it.javaClass.simpleName}") } },
-            "gloss-auth-migration").apply { isDaemon = true }.start()
+    /** 플랫폼 구현과 로그인 저장소를 넣는다(한 번만). 안드로이드는 CodexAndroid.kt의 init(context)가 부른다. */
+    @Synchronized
+    internal fun install(codexHost: CodexHost, authManager: ChatGptAuthManager) {
+        if (::host.isInitialized) return
+        host = codexHost
+        auth = authManager
     }
 
-    val isInitialized: Boolean get() = ::app.isInitialized
+    val isInitialized: Boolean get() = ::host.isInitialized
 
-    /** 이 APK에 Codex 바이너리가 들어 있는가. */
-    fun isAvailable(context: Context): Boolean = CodexProcess.binary(context.applicationContext).exists()
+    /** 이 기기에 Codex 바이너리가 있는가. */
+    fun isAvailable(): Boolean = isInitialized && host.available
 
     val isRunning: Boolean get() = client?.closed == false
 
@@ -150,12 +148,11 @@ object CodexRuntime {
     private fun startBlocking(): AppServerClient {
         _status.value = Status(Phase.STARTING)
         synchronized(this) {
-            if (!serviceHeld) { CodexService.acquire(app); serviceHeld = true }
+            if (!serviceHeld) { host.hold(); serviceHeld = true }
         }
-        val pb = CodexProcess.prepare(app, CodexProcess.appServerArgs())
-        val p = pb.start()
+        val p = host.startProcess()
         proc = p
-        CodexProcess.pump(p.errorStream, "err")
+        host.drainStderr(p)
         val holder = arrayOfNulls<AppServerClient>(1)
         val c = AppServerClient(p, ::onNotification, { method, _ -> CodexLog.line("[runtime] 서버 요청 거절: $method") },
             refreshChatGptTokens = { params, reply ->
@@ -173,7 +170,7 @@ object CodexRuntime {
         holder[0] = c
         c.start()
         c.request("initialize", JSONObject()
-            .put("clientInfo", JSONObject().put("name", "gloss-android").put("title", "Gloss").put("version", "0.1.0"))
+            .put("clientInfo", JSONObject().put("name", host.clientName).put("title", "Gloss").put("version", "0.1.0"))
             .put("capabilities", JSONObject().put("experimentalApi", true)), 60)
         c.notify("initialized")
         CodexLog.line("[runtime] initialize 완료")
@@ -230,7 +227,7 @@ object CodexRuntime {
         collectors.clear()
         synchronized(this) {
             idleJob?.cancel(); idleJob = null
-            if (serviceHeld) { CodexService.release(app); serviceHeld = false }
+            if (serviceHeld) { host.release(); serviceHeld = false }
         }
         if (_status.value.phase != Phase.FAILED) _status.value = Status(Phase.STOPPED)
     }
@@ -310,7 +307,7 @@ object CodexRuntime {
      * 실패하면 [TurnFailure](종류 포함) 또는 [IOException]. 코루틴이 취소되면 턴을 중단시킨다.
      */
     suspend fun runTurn(spec: TurnSpec): String = use { c ->
-        val workspace = File(app.filesDir, "workspace").apply { mkdirs() }
+        val workspace = host.workspace.apply { mkdirs() }
         val start = JSONObject()
             .put("cwd", workspace.path)
             .put("approvalPolicy", "never")
@@ -409,7 +406,7 @@ object CodexRuntime {
                 val errorInfo = err?.opt("codexErrorInfo")?.let { if (it is JSONObject) it.keys().asSequence().firstOrNull() else it.toString() }
                 col.done.complete(Outcome(status, text, err?.optString("message")?.takeIf { it.isNotEmpty() } ?: col.error, errorInfo ?: col.errorInfo))
             }
-            "account/updated", "account/login/completed" -> CodexAuth.onServerAccountChanged()
+            "account/updated", "account/login/completed" -> host.onAccountChanged()
         }
     }
 }

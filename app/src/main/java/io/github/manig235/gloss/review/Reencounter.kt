@@ -1,6 +1,5 @@
 package io.github.manig235.gloss.review
 
-import android.util.Log
 import io.github.manig235.gloss.Graph
 import io.github.manig235.gloss.data.Rating
 import io.github.manig235.gloss.data.ReviewLog
@@ -20,7 +19,7 @@ object Reencounter {
     /** UI 스레드에서 불러도 된다(DB 작업은 IO에서). */
     fun record(cardId: Long) {
         scope.launch {
-            runCatching { recordNow(cardId) }.onFailure { Log.w("Reencounter", "record($cardId) 실패", it) }
+            runCatching { recordNow(cardId) }.onFailure { System.err.println("Reencounter: record($cardId) 실패: $it") }
         }
     }
 

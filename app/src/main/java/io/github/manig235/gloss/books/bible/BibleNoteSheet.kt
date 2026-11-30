@@ -34,6 +34,7 @@ import com.wanted.android.wanted.design.presentation.modal.bottomsheet.WantedBot
 import com.wanted.android.wanted.design.presentation.modal.bottomsheet.WantedModalBottomSheet
 import com.wanted.android.wanted.design.theme.DesignSystemTheme
 import io.github.manig235.gloss.Graph
+import io.github.manig235.gloss.app
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

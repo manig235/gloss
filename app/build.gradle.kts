@@ -107,6 +107,11 @@ kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
+// 플랫폼 독립 UI 상태 클래스(@Immutable 없이 PC와 공유)를 Compose에 안정 타입으로 알린다.
+composeCompiler {
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf"))
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     // Montage(Wanted 디자인 시스템, MIT, Jetpack Compose). 모든 화면은 Montage 컴포넌트·토큰으로 만든다.

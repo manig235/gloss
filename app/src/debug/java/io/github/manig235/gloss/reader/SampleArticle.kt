@@ -96,10 +96,10 @@ object SampleArticle {
 
     /** 샘플 기사 id. reset이면 기사·시드를 지우고 새로 넣는다. */
     fun seed(reset: Boolean): Long {
-        val db = Graph.db.writableDatabase
+        val db = Graph.db
         if (reset) {
-            db.execSQL("DELETE FROM cards WHERE article_url=? OR article_url='https://gloss.sample/other'", arrayOf(URL))
-            db.execSQL("DELETE FROM articles WHERE url=?", arrayOf(URL))
+            db.exec("DELETE FROM cards WHERE article_url=? OR article_url='https://gloss.sample/other'", URL)
+            db.exec("DELETE FROM articles WHERE url=?", URL)
             Graph.db.bumpArticles(); Graph.db.bumpCards()
         }
         for ((lemma, meaning, sentence) in deckSeeds) {

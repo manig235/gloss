@@ -1,7 +1,7 @@
 package io.github.manig235.gloss.dict
 
-import android.content.Context
 import io.github.manig235.gloss.ai.WordFrequency
+import java.io.InputStream
 import java.util.zip.GZIPInputStream
 
 /** 사전 한 항목: 품사별 한국어 뜻 몇 개. */
@@ -25,14 +25,17 @@ object Dictionary {
     @Volatile private var formMap: Map<String, List<Pair<String, String>>> = emptyMap()
     private val lock = Any()
 
-    /** 백그라운드에서 미리 읽어 둔다(읽기 화면 들어갈 때). */
-    fun warmUp(context: Context) {
+    /**
+     * 백그라운드에서 미리 읽어 둔다(읽기 화면 들어갈 때). [source]는 자산 이름("dict/en_ko.tsv" 등)을 받아 스트림을 연다(없으면 null).
+     * 안드로이드는 DictionaryAndroid.kt의 warmUp(context)(APK assets), PC는 desktop/이 같은 자료를 클래스패스에서 연다.
+     */
+    fun warmUp(source: (String) -> InputStream?) {
         if (map != null) return
         synchronized(lock) {
             if (map != null) return
-            ipaMap = runCatching { loadPairs(context, "dict/ipa.tsv") }.getOrDefault(emptyMap())
-            formMap = runCatching { loadForms(context) }.getOrDefault(emptyMap())
-            map = runCatching { load(context) }.getOrDefault(emptyMap())
+            ipaMap = runCatching { loadPairs(source, "dict/ipa.tsv") }.getOrDefault(emptyMap())
+            formMap = runCatching { loadForms(source) }.getOrDefault(emptyMap())
+            map = runCatching { load(source) }.getOrDefault(emptyMap())
             _ready.value = true
         }
     }
@@ -136,21 +139,23 @@ object Dictionary {
         formMap = forms; ipaMap = ipa; map = emptyMap()
     }
 
-    private fun open(context: Context, name: String) =
-        runCatching { context.assets.open(name) }.getOrNull()
-            ?: GZIPInputStream(context.assets.open("$name.gz"))
+    /** 빌드 도구(aapt)가 .gz 자산을 풀고 이름에서 .gz를 떼어 넣는다 → 둘 다 시도. */
+    private fun open(source: (String) -> InputStream?, name: String): InputStream =
+        runCatching { source(name) }.getOrNull()
+            ?: source("$name.gz")?.let(::GZIPInputStream)
+            ?: throw java.io.FileNotFoundException(name)
 
-    private fun loadPairs(context: Context, name: String): Map<String, String> {
+    private fun loadPairs(source: (String) -> InputStream?, name: String): Map<String, String> {
         val out = HashMap<String, String>(120_000)
-        open(context, name).bufferedReader(Charsets.UTF_8).use { r ->
+        open(source, name).bufferedReader(Charsets.UTF_8).use { r ->
             r.forEachLine { line -> val t = line.indexOf('\t'); if (t > 0) out.putIfAbsent(line.substring(0, t), line.substring(t + 1)) }
         }
         return out
     }
 
-    private fun loadForms(context: Context): Map<String, List<Pair<String, String>>> {
+    private fun loadForms(source: (String) -> InputStream?): Map<String, List<Pair<String, String>>> {
         val out = HashMap<String, MutableList<Pair<String, String>>>(120_000)
-        open(context, "dict/forms.tsv").bufferedReader(Charsets.UTF_8).use { r ->
+        open(source, "dict/forms.tsv").bufferedReader(Charsets.UTF_8).use { r ->
             r.forEachLine { line ->
                 val p = line.split('\t')
                 if (p.size >= 3) out.getOrPut(p[0]) { ArrayList(1) } += p[1] to p[2]
@@ -159,12 +164,9 @@ object Dictionary {
         return out
     }
 
-    private fun load(context: Context): Map<String, List<DictSense>> {
+    private fun load(source: (String) -> InputStream?): Map<String, List<DictSense>> {
         val out = HashMap<String, MutableList<DictSense>>(80_000)
-        // 빌드 도구(aapt)가 .gz 자산을 풀고 이름에서 .gz를 떼어 넣는다 → 둘 다 시도.
-        val stream = runCatching { context.assets.open("dict/en_ko.tsv") }.getOrNull()
-            ?: GZIPInputStream(context.assets.open("dict/en_ko.tsv.gz"))
-        stream.use { raw ->
+        open(source, "dict/en_ko.tsv").use { raw ->
             raw.bufferedReader(Charsets.UTF_8).forEachLine { line ->
                 val parts = line.split('\t')
                 if (parts.size < 3) return@forEachLine

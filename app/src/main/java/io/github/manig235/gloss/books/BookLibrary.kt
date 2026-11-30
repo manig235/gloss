@@ -2,6 +2,7 @@ package io.github.manig235.gloss.books
 
 import android.util.Xml
 import io.github.manig235.gloss.Graph
+import io.github.manig235.gloss.app
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

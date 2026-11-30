@@ -46,6 +46,8 @@ import io.github.manig235.gloss.ai.CodexAnalyzer
 import io.github.manig235.gloss.codex.CodexAuth
 import io.github.manig235.gloss.codex.CodexLog
 import io.github.manig235.gloss.codex.CodexRuntime
+import io.github.manig235.gloss.codex.isAvailable
+import io.github.manig235.gloss.codex.init
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -81,7 +83,7 @@ class CodexDebugActivity : ComponentActivity() {
 
     private var pending by mutableStateOf<String?>(null)
 
-    private val analyzer by lazy { Graph.analyzer as? CodexAnalyzer ?: CodexAnalyzer(applicationContext) }
+    private val analyzer by lazy { Graph.analyzer as? CodexAnalyzer ?: CodexRuntime.init(applicationContext).let { CodexAnalyzer() } }
 
     private fun perform(scope: CoroutineScope, action: String) {
         when (action) {

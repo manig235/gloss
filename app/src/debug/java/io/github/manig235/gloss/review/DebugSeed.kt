@@ -82,12 +82,12 @@ object DebugSeed {
 
     /** 모든 카드를 지금 복습할 때로 당긴다. */
     fun makeAllDue(now: Long = System.currentTimeMillis()) {
-        Graph.db.writableDatabase.execSQL("UPDATE cards SET due=?", arrayOf(now - 1000))
+        Graph.db.exec("UPDATE cards SET due=?", now - 1000)
         Graph.db.bumpCards()
     }
 
     fun clear() {
-        Graph.db.writableDatabase.delete("cards", null, null)
+        Graph.db.exec("DELETE FROM cards")
         Graph.db.bumpCards()
     }
 }

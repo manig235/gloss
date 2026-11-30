@@ -4,6 +4,8 @@ import io.github.manig235.gloss.Graph
 import io.github.manig235.gloss.data.Card
 import io.github.manig235.gloss.data.Rating
 import io.github.manig235.gloss.data.ReviewLog
+import io.github.manig235.gloss.data.count
+import io.github.manig235.gloss.data.longOrNull
 import java.util.Calendar
 
 /**
@@ -30,28 +32,23 @@ object ReviewRepo {
 
     /** 카드의 복습 기록 수(퀴즈 + 다시 만남). */
     fun reviewCount(cardId: Long, kind: String? = null): Int {
-        val (sql, args) = if (kind == null) "SELECT COUNT(*) FROM review_logs WHERE card_id=?" to arrayOf(cardId.toString())
-        else "SELECT COUNT(*) FROM review_logs WHERE card_id=? AND kind=?" to arrayOf(cardId.toString(), kind)
-        return Graph.db.readableDatabase.rawQuery(sql, args).use { it.moveToFirst(); it.getInt(0) }
+        return if (kind == null) Graph.db.count("SELECT COUNT(*) FROM review_logs WHERE card_id=?", cardId)
+        else Graph.db.count("SELECT COUNT(*) FROM review_logs WHERE card_id=? AND kind=?", cardId, kind)
     }
 
     fun hasLogSince(cardId: Long, kind: String, since: Long): Boolean =
-        Graph.db.readableDatabase.rawQuery(
+        Graph.db.query(
             "SELECT 1 FROM review_logs WHERE card_id=? AND kind=? AND reviewed_at>=? LIMIT 1",
-            arrayOf(cardId.toString(), kind, since.toString()),
-        ).use { it.moveToFirst() }
+            cardId, kind, since,
+        ) { true }.isNotEmpty()
 
     /** 지금 이후 가장 이른 복습 시각(없으면 null). */
     fun nextDueAfter(now: Long = System.currentTimeMillis()): Long? =
-        Graph.db.readableDatabase.rawQuery("SELECT MIN(due) FROM cards WHERE due>?", arrayOf(now.toString())).use {
-            if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
-        }
+        Graph.db.longOrNull("SELECT MIN(due) FROM cards WHERE due>?", now)
 
     /** [from, to] 사이에 복습 시각이 오는 카드 수. */
     fun dueBetween(from: Long, to: Long): Int =
-        Graph.db.readableDatabase.rawQuery(
-            "SELECT COUNT(*) FROM cards WHERE due>? AND due<=?", arrayOf(from.toString(), to.toString()),
-        ).use { it.moveToFirst(); it.getInt(0) }
+        Graph.db.count("SELECT COUNT(*) FROM cards WHERE due>? AND due<=?", from, to)
 
     /** 로컬 시간대 기준 그날 0시. */
     fun startOfDay(now: Long): Long = Calendar.getInstance().apply {

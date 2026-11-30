@@ -2,6 +2,7 @@ package io.github.manig235.gloss.sources
 
 import android.util.Log
 import io.github.manig235.gloss.Graph
+import io.github.manig235.gloss.app
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll

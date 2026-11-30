@@ -1,6 +1,5 @@
 package io.github.manig235.gloss.reader
 
-import android.net.Uri
 import io.github.manig235.gloss.Graph
 import io.github.manig235.gloss.ai.AnalysisQueue
 import io.github.manig235.gloss.data.AnalysisState
@@ -52,7 +51,7 @@ class ArticleContent(private val articleId: Long) : ReaderContent {
 
     private fun sourceName(a: Article): String =
         SourceCatalog.sources.firstOrNull { it.id == a.sourceId }?.name
-            ?: runCatching { Uri.parse(a.url).host?.removePrefix("www.") }.getOrNull()
+            ?: runCatching { java.net.URI(a.url).host?.removePrefix("www.") }.getOrNull()
             ?: a.sourceId
 
     private companion object {

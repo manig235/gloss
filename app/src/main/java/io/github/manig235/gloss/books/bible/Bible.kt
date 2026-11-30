@@ -2,6 +2,7 @@ package io.github.manig235.gloss.books.bible
 
 import android.content.Context
 import io.github.manig235.gloss.Graph
+import io.github.manig235.gloss.app
 import io.github.manig235.gloss.books.Book
 import io.github.manig235.gloss.books.BookChapter
 import io.github.manig235.gloss.books.BookPart

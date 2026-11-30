@@ -1,6 +1,7 @@
 package io.github.manig235.gloss
 
 import android.app.Application
+import io.github.manig235.gloss.dict.warmUp
 
 /**
  * 기능별 초기화 훅. 병렬 개발 중 GlossApp 충돌을 줄이려고 따로 둔다.
