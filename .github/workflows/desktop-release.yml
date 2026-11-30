@@ -112,7 +112,11 @@ jobs:
       - name: Packaging script tests
         run: python3 -m unittest discover -s desktop/scripts -p 'test_*.py'
       - name: Electron + JVM smoke (headless)
-        run: npm --prefix desktop/ui run smoke
+        run: |
+          # Ubuntu 24.04 러너는 AppArmor가 권한 없는 사용자 네임스페이스를 막아 Chromium 샌드박스가 못 뜬다.
+          # 샌드박스를 끄지 않고(--no-sandbox 안 씀) 이 러너에서만 그 제한을 푼다.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm --prefix desktop/ui run smoke
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-stage
