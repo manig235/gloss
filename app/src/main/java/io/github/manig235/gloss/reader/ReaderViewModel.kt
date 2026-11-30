@@ -67,7 +67,8 @@ data class ReaderUi(
     fun paragraph(index: Int): ParagraphUi? = byIndex[index]
 }
 
-enum class SaveStatus { Created, Existing, Reencountered, Skipped }
+/** NotSaved = 아직 단어장에 없음(사용자가 "단어장에 추가"를 눌러야 저장). */
+enum class SaveStatus { NotSaved, Created, Existing, Reencountered, Skipped }
 
 /** 아래 팝업 상태. */
 sealed interface Popup {
@@ -91,6 +92,8 @@ data class WordPopup(
     val error: String? = null,
     val needsLogin: Boolean = false,
     val save: SaveStatus? = null,
+    /** "단어장에 추가"를 누르면 저장할 카드(아직 단어장에 없을 때). */
+    val pendingCard: Card? = null,
     /** 폰 안 사전의 뜻(누르는 즉시). AI 문맥 뜻이 오기 전·실패했을 때 보여 준다. */
     val dict: io.github.manig235.gloss.dict.DictEntry? = null,
     /** 발음·유의어·반의어·예문을 불러오는 중. */
@@ -327,16 +330,26 @@ class ReaderViewModel(val content: ReaderContent) : ViewModel() {
 
     fun closePopup() { _popup.value = null }
 
-    /** "아는 단어": 단어장에서 빼고, 되돌리기용으로 지운 카드를 이벤트로 넘긴다. */
-    fun markKnown() {
+    /** "단어장에 추가": 누른 단어를 이 문장과 함께 카드로 저장한다. */
+    fun addToVocab() {
         val p = _popup.value as? WordPopup ?: return
-        val lemma = p.info?.lemma ?: return
-        _popup.value = null
+        val card = p.pendingCard ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { vocab.addFromTap(card) }
+            updateWord(p.key) { it.copy(save = SaveStatus.Created) }
+        }
+    }
+
+    /** "단어장에서 빼기": 카드를 지우고 팝업은 그대로 둔다(다시 추가할 수 있게 카드를 들고 있음). */
+    fun removeFromVocab() {
+        val p = _popup.value as? WordPopup ?: return
+        // 사전 뜻으로 저장한 경우 팝업의 info가 비어 있으니 들고 있는 카드의 표제어를 쓴다.
+        val lemma = p.pendingCard?.info?.lemma ?: p.info?.lemma ?: return
         viewModelScope.launch {
             val old = withContext(Dispatchers.IO) {
                 vocab.byLemma(lemma)?.also { vocab.deleteByLemma(lemma) }
             }
-            _events.emit(ReaderEvent.Removed(lemma, old))
+            updateWord(p.key) { it.copy(save = SaveStatus.NotSaved, pendingCard = it.pendingCard ?: old?.copy(id = 0)) }
         }
     }
 
@@ -373,6 +386,13 @@ class ReaderViewModel(val content: ReaderContent) : ViewModel() {
                         error = if ((e as? AnalyzerException)?.needsLogin == true) "ChatGPT 로그인이 필요해요." else "뜻을 가져오지 못했어요.",
                         needsLogin = (e as? AnalyzerException)?.needsLogin == true,
                     )
+                }
+                // AI 뜻을 못 받아도 폰 안 사전 뜻이 있으면 그 뜻으로 단어장에 추가할 수 있게 한다.
+                val d = (_popup.value as? WordPopup)?.takeIf { it.key == key }?.dict
+                val first = d?.senses?.firstOrNull()
+                if (d != null && first != null) {
+                    val fallback = WordInfo(surface = surface, lemma = d.headword, isPhrase = isPhrase, meaningKo = first.ko, pos = first.pos)
+                    saveCard(key, fallback, paragraphIndex, span, sentence, wasDeck)
                 }
             }
         }
@@ -419,8 +439,9 @@ class ReaderViewModel(val content: ReaderContent) : ViewModel() {
             updateWord(key) { it.copy(save = SaveStatus.Skipped) }
             return
         }
+        // 자동 저장하지 않는다: 단어장에 없으면 "단어장에 추가" 버튼을 띄우고 카드를 들고 있는다.
         val status = withContext(Dispatchers.IO) {
-            val existing = vocab.byLemma(info.lemma)
+            val existing = vocab.byLemma(info.lemma) ?: return@withContext SaveStatus.NotSaved
             val (id, created) = vocab.addFromTap(card)
             when {
                 created -> SaveStatus.Created
@@ -434,7 +455,7 @@ class ReaderViewModel(val content: ReaderContent) : ViewModel() {
                 else -> SaveStatus.Existing
             }
         }
-        updateWord(key) { it.copy(save = status) }
+        updateWord(key) { it.copy(save = status, pendingCard = card) }
     }
 
     private fun updateWord(key: Long, f: (WordPopup) -> WordPopup) {

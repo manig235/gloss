@@ -103,7 +103,7 @@ private fun SheetContent(p: Popup, vm: ReaderViewModel) {
     ) {
         when (p) {
             is WordPopup -> {
-                WordSection(p, paragraph, onKnown = vm::markKnown, onRetry = vm::retryPopup)
+                WordSection(p, paragraph, onAdd = vm::addToVocab, onRemove = vm::removeFromVocab, onRetry = vm::retryPopup)
                 Spacer(Modifier.height(24.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(DesignSystemTheme.colors.lineNeutralSecondary))
                 Spacer(Modifier.height(20.dp))
@@ -125,7 +125,7 @@ private fun SheetContent(p: Popup, vm: ReaderViewModel) {
 }
 
 @Composable
-private fun WordSection(p: WordPopup, paragraph: String, onKnown: () -> Unit, onRetry: () -> Unit) {
+private fun WordSection(p: WordPopup, paragraph: String, onAdd: () -> Unit, onRemove: () -> Unit, onRetry: () -> Unit) {
     val colors = DesignSystemTheme.colors
     val typo = DesignSystemTheme.typography
     val info = p.info
@@ -169,7 +169,7 @@ private fun WordSection(p: WordPopup, paragraph: String, onKnown: () -> Unit, on
                 )
             }
         }
-        p.save?.let { SaveBadge(it, Modifier.padding(top = 6.dp, start = 8.dp)) }
+        p.save?.takeIf { it != SaveStatus.NotSaved }?.let { SaveBadge(it, Modifier.padding(top = 6.dp, start = 8.dp)) }
     }
 
     Spacer(Modifier.height(16.dp))
@@ -199,30 +199,40 @@ private fun WordSection(p: WordPopup, paragraph: String, onKnown: () -> Unit, on
         else -> LookupLoading(p.isPhrase)
     }
 
-    if (info != null) {
+    if (info != null || p.save != null) {
         Spacer(Modifier.height(22.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = when (p.save) {
-                    SaveStatus.Created -> "단어장에 저장했어요. 복습 때 이 문장으로 나와요."
+                    SaveStatus.NotSaved -> "모르는 단어면 단어장에 추가하세요. 복습 때 이 문장으로 나와요."
+                    SaveStatus.Created -> "단어장에 추가했어요. 복습 때 이 문장으로 나와요."
                     SaveStatus.Existing -> "이미 단어장에 있는 단어예요."
                     SaveStatus.Reencountered -> "다시 만난 단어예요. 복습을 앞당겼어요."
-                    SaveStatus.Skipped -> "아주 흔한 단어라 단어장에는 넣지 않았어요."
-                    null -> "단어장에 저장하는 중…"
+                    SaveStatus.Skipped -> "아주 흔한 단어라 단어장에는 넣지 않아요."
+                    null -> "단어장을 확인하는 중…"
                 },
                 style = typo.caption1Regular,
                 color = colors.foregroundNeutralTertiary,
                 modifier = Modifier.weight(1f).padding(end = 12.dp),
             )
-            WantedButton(
-                text = "아는 단어",
-                type = ButtonType.ASSISTIVE,
-                variant = ButtonVariant.OUTLINED,
-                size = ButtonSize.SMALL,
-                leadingDrawable = R.drawable.icon_normal_check,
-                enabled = p.save != null && p.save != SaveStatus.Skipped,
-                onClick = onKnown,
-            )
+            when (p.save) {
+                SaveStatus.NotSaved -> WantedButton(
+                    text = "단어장에 추가",
+                    type = ButtonType.PRIMARY,
+                    variant = ButtonVariant.SOLID,
+                    size = ButtonSize.SMALL,
+                    leadingDrawable = R.drawable.icon_normal_plus,
+                    onClick = onAdd,
+                )
+                SaveStatus.Created, SaveStatus.Existing, SaveStatus.Reencountered -> WantedButton(
+                    text = "단어장에서 빼기",
+                    type = ButtonType.ASSISTIVE,
+                    variant = ButtonVariant.OUTLINED,
+                    size = ButtonSize.SMALL,
+                    onClick = onRemove,
+                )
+                else -> {}
+            }
         }
     }
 }
@@ -336,6 +346,7 @@ private fun SaveBadge(s: SaveStatus, modifier: Modifier = Modifier) {
             SaveStatus.Existing -> "단어장"
             SaveStatus.Reencountered -> "다시 만남"
             SaveStatus.Skipped -> "기본 단어"
+            SaveStatus.NotSaved -> ""
         },
         modifier = modifier,
         size = ContentBadgeSize.Small,
