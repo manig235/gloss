@@ -20,7 +20,7 @@ let main = null, backend = null, quitting = false, shellError = null, nextId = 1
 const pending = new Map();
 
 const updater = createUpdater({
-  file: path.join(data, 'updates.json'), current: app.getVersion(),
+  file: path.join(data, 'updates.json'), current: app.getVersion(), arch: app.runningUnderARM64Translation ? 'arm64' : process.arch,
   fetcher: (...args) => session.fromPartition('gloss-public-updates').fetch(...args),
   onChange: () => publishShell(),
 });

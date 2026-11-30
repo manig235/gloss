@@ -7,7 +7,8 @@ const INTERVAL = 6 * 60 * 60 * 1000, RETRY = 60 * 60 * 1000;
 const parse = v => /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(v || '') ? v.split('.').map(Number) : null;
 function newer(a, b) { const x = parse(a), y = parse(b); if (!x || !y) return false; for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; }
 
-/** 플랫폼별 태그 접두사와 자산 이름. Mac 담당이 dmg 이름을 바꾸면 여기만 고친다. */
+/** 플랫폼별 태그 접두사와 자산 이름(package_windows.py·package_mac.py가 만드는 이름). Mac은 CPU별 dmg:
+ *  Apple Silicon에서 Rosetta로 도는 x64 앱이면 main.cjs가 arch='arm64'를 넘겨 네이티브 dmg로 옮겨 가게 한다. */
 function channel(platform, arch) {
   if (platform === 'win32') return {tag: 'windows', assets: v => [`gloss-windows-x64-v${v}.zip`, `gloss-windows-x64-setup-v${v}.exe`]};
   if (platform === 'darwin') return {tag: 'mac', assets: v => [`gloss-mac-${arch === 'arm64' ? 'arm64' : 'x64'}-v${v}.dmg`]};

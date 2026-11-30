@@ -40,6 +40,11 @@ test('업데이트: 이 OS 태그의 업로드된 정확한 자산만', () => {
   assert.equal(pick(releases, '0.1.0', win).version, '0.2.0');
   assert.equal(pick(releases, '0.2.0', win), null);
   assert.equal(pick(releases, '0.1.0', mac).version, '0.2.1');
+  assert.equal(pick(releases, '0.1.0', channel('darwin', 'x64')), null, 'Intel Mac은 x64 dmg만');
+  const both = [{tag_name: 'mac-v0.3.0', assets: [asset('mac-v0.3.0', 'gloss-mac-arm64-v0.3.0.dmg'), asset('mac-v0.3.0', 'gloss-mac-x64-v0.3.0.dmg')]}];
+  assert.match(pick(both, '0.1.0', channel('darwin', 'x64')).url, /gloss-mac-x64-v0\.3\.0\.dmg$/);
+  assert.match(pick(both, '0.1.0', mac).url, /gloss-mac-arm64-v0\.3\.0\.dmg$/);
+  assert.equal(pick(both, '0.1.0', win), null, 'Mac 태그는 Windows에 안 보인다');
   assert.equal(channel('linux', 'x64'), null);
   assert.ok(newer('0.10.0', '0.9.9'));
 });
