@@ -57,7 +57,7 @@ export function Reader({articleId, book, state, onBack, onLogin, onToc, onOpenBo
   useBackendEvent('reader.ui', d => { if (d.id === idRef.current) { setNotFound(d.notFound); if (d.ui) { uiCount.current++; setView(d.ui); } } }, []);
   useBackendEvent('reader.popup', d => { if (d.id === idRef.current) { setPopup(d.popup); if (d.popup) setNote(null); } }, []);
   // 책: "이 문단을 맨 위로"(모드 전환·장 이동·처음 열기). 문단이 목록에 들어오면 옮긴다.
-  const pendingScroll = useRef<{ord: number; seq: number; after: number; at: number} | null>(null);
+  const pendingScroll = useRef<{ord: number; seq: number; after: number; at: number; applied?: string} | null>(null);
   const [scrollTick, setScrollTick] = useState(0);
   useBackendEvent('reader.scroll', d => {
     if (d.id !== idRef.current) return;
@@ -81,23 +81,30 @@ export function Reader({articleId, book, state, onBack, onLogin, onToc, onOpenBo
   const bookUi = view?.book ?? null;
   const scroller = useRef<HTMLDivElement>(null);
 
+  // 문단 창(첫 문단-끝 문단-개수). 창이 바뀌면 보이는 문단 관찰과 스크롤 요청을 다시 맞춘다.
+  const paraKey = view ? `${view.paragraphs[0]?.index}-${view.paragraphs[view.paragraphs.length - 1]?.index}-${view.paragraphs.length}` : '';
+  // 요청을 적용한 뒤 잠깐은 남겨 둔다: 요청과 새 창 사이에 옛 창의 화면 상태(분석 결과 등)가 끼어들면 옛 창에 먼저
+  // 적용되는데, 그 뒤 새 창(한번에 읽기: 앞 장이 위에 붙음)이 오면 다시 맞춰야 보던 자리에 머문다. 사용자가 직접 움직이면 그만둔다.
+  const dropScroll = useCallback(() => { if (pendingScroll.current?.applied !== undefined) pendingScroll.current = null; }, []);
   useEffect(() => {
     const req = pendingScroll.current;
     const root = scroller.current;
     if (!req || !root || !view) return;
-    if (uiCount.current <= req.after && Date.now() - req.at < 350) return;
+    if (req.applied !== undefined) {
+      if (Date.now() - req.at > 1500) { pendingScroll.current = null; return; }
+      if (req.applied === paraKey) return;
+    } else if (uiCount.current <= req.after && Date.now() - req.at < 350) return;
     const el = root.querySelector(`[data-paragraph="${req.ord}"]`) as HTMLElement | null;
     if (!el) return;
-    pendingScroll.current = null;
+    req.applied = paraKey;
     // 창 맨 앞 문단이면 책 머리까지, 장 첫 문단이면 장 머리까지 보이게.
     const first = view.paragraphs[0]?.index === req.ord && bookUi?.atStart;
     const head = root.querySelector(`[data-head-for="${req.ord}"]`) as HTMLElement | null;
     if (first) root.scrollTop = 0;
     else root.scrollTop += (head ?? el).getBoundingClientRect().top - root.getBoundingClientRect().top - 8;
-  }, [scrollTick, view, bookUi?.atStart]);
+  }, [scrollTick, view, paraKey, bookUi?.atStart]);
 
   // 보이는 문단을 백엔드에 알린다(기사: 분석 앞당기기, 책: 창 옮기기·보이는 문단만 분석·읽은 위치·읽음).
-  const paraKey = view ? `${view.paragraphs[0]?.index}-${view.paragraphs[view.paragraphs.length - 1]?.index}-${view.paragraphs.length}` : '';
   useEffect(() => {
     const root = scroller.current;
     if (!root || !view) return;
@@ -158,7 +165,7 @@ export function Reader({articleId, book, state, onBack, onLogin, onToc, onOpenBo
       {bookUi && <BookMenu mode={bookUi.mode} onMode={m => send('books.mode', {mode: m})} onToc={() => onToc?.(bookUi.slug, bookUi.bible)}/>}
     </div>
     <div className="reader-body">
-      <div className="reader-scroll" ref={scroller} onClick={e => { if (e.target === e.currentTarget) { send('reader.closePopup'); setNote(null); } }}>
+      <div className="reader-scroll" ref={scroller} onWheel={dropScroll} onTouchStart={dropScroll} onPointerDown={dropScroll} onKeyDown={dropScroll} onClick={e => { if (e.target === e.currentTarget) { send('reader.closePopup'); setNote(null); } }}>
         <article className={`reader-article ${bookUi ? 'book' : ''}`}>
           {error && <SectionMessage variant="negative" sx={{marginBottom: '16px'}}>{error}</SectionMessage>}
           {notFound && <p className="muted">{book ? '책을 찾을 수 없어요.' : '기사를 찾을 수 없어요.'}</p>}
