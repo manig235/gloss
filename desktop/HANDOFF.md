@@ -78,16 +78,20 @@ desktop/
   Controller에 `today.*`/`sources.*` 동작을 더하고 `validation.cjs` 허용 목록에도 넣는다.
 - 기사 열기 뒤 읽기는 이미 된다(`reader.open {articleId}`).
 
-### 책(Standard Ebooks 받기, 성경)
+### 책(Standard Ebooks 받기, 성경) — 2단계에서 붙임
 
-- 공유 코드: `books/BookStore·BookModels·BookText·BookCatalog·ReadingProgress`는 PC에 들어 있다(`StorageTest.books`).
-  `BookReaderContent.kt`는 `BookSources.kt`의 Compose 의존(`@Composable` 장식)만 떼면 그대로 들어온다 → `shared`에 추가.
-  `EpubParser`는 XmlPullParser 주입형: PC는 `net.sf.kxml:kxml2:2.3.0`(안드로이드 테스트와 같은 것)을 의존성에 더한다.
-  `BookLibrary.kt`(받기)는 `Graph.app.cacheDir`·`android.util.Xml`만 떼면 된다. 성경 `Bible.kt`/`BibleNotes.kt`는 Context로 assets를 읽으니
-  Dictionary처럼 "이름 → InputStream" 함수를 받게 바꾸고, PC는 클래스패스(`processResources`의 `exclude("bible/**")`를 푼다)에서 읽는다.
-- 읽기 화면: `ReaderHub.open(content: ReaderContent)`에 `BookReaderContent`를 넘기면 단어 팝업·저장·분석(보이는 문단만, `reader.settled`)이 그대로 돈다.
-  UI는 `Reader.tsx`를 재사용하고 장 이동·목차만 더한다(`reader.ui`의 JSON에 BookUi를 싣는 것은 `ReaderHub.encodeUi`에서).
-- 홈 [책] 탭 자리: `ui/src/Home.tsx`(주석 있음). `settings.homeTab`은 이미 저장된다.
+- 되는 것: 홈 [책] 탭(이어 읽기 → 소설 서재 18권 → 성경), 소설 받기(앱 코드가 `?source=download` EPUB 한 권 → kxml2로 파싱 → DB, EPUB 삭제,
+  진행률·실패/중단 시 다시 받기·삭제), 상세·목차(단편집 편 목록+검색), 성경 권/장 격자(읽은 장), 책 읽기(장 단위/한번에 읽기, 책마다 기억,
+  읽던 위치는 실제로 바뀔 때만, 마지막 문단이 보이면 읽음, 보이는 문단+뒤 2개만 분석), 성경 절 번호·소제목·시 들여쓰기·각주(대체 번역 기울임,
+  다른 구절로 이동)·설정 "성경 각주 표시", 카드 출처 "Pooh · 2장"/"Genesis 1:1"과 단어장 "책에서 보기".
+- 공유: `BookSources`(Compose 꾸밈은 안드로이드 `BookDecorations.kt`), `BookLibrary.install`(임시 폴더·XmlPullParser·로그 — 안드로이드
+  `BooksAndroid.kt`, PC `DesktopBooks.start`), `Bible.init { 이름 → InputStream }`(PC는 클래스패스의 assets/bible).
+- PC: `DesktopBooks.kt`(books.*·bible.* 요청, "books" 알림), `ReaderHub`가 BookUi·문단 extra·`reader.scroll`을 싣는다.
+  UI는 `Books.tsx`(서재·상세·성경 격자), `BookReader.tsx`+`Reader.tsx`(책 읽기), `bookText.ts`(절·각주·시 줄 계산, 목차).
+- 점검: `BooksFlowTest`, `GLOSS_TEST_NETWORK=1`이면 `RealBookDownloadTest`(실제 Winnie-the-Pooh), smoke는 기본으로 실제 받기까지
+  (`GLOSS_SMOKE_OFFLINE=1`이면 건너뜀). O. Henry(413편·88만 단어)도 받아 목차 검색·읽기를 화면으로 확인.
+- 남은 것: 받기 중 창을 닫으면 다음 실행에 "실패(중단됨)"(안드로이드와 같음), 카드 출처의 장 번호는 안드로이드처럼 책 안 순서라
+  머리말이 있는 책은 "1장"이 머리말(예: Pooh의 I장 = "Pooh · 2장").
 
 ### Mac(서명·공증·GitHub Actions)
 
