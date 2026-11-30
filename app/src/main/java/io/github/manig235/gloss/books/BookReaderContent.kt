@@ -59,7 +59,8 @@ data class ScrollRequest(val ord: Int, val seq: Int)
  *
  * - 장 단위(기본): 창이 지금 장 안으로 묶인다. 끝에 "다음 장" 버튼.
  * - 한번에 읽기: 창이 장 경계를 넘어 이어진다(장 제목은 문단 위 머리로).
- * - 읽던 위치(장 + 장 안 문단)는 두 모드 공통, 스크롤이 멈추면 저장. 모드는 책마다 기억.
+ * - 읽던 위치(장 + 장 안 문단)는 두 모드 공통, 스크롤이 멈추고 자리가 바뀌었으면 저장([PositionGate]). 모드는 책마다 기억.
+ * - 장의 마지막 문단이 화면에 보이면 그 장을 읽음으로 표시([ReadMarks]).
  * - 분석: 스크롤이 멈추면 보이는 문단 + 뒤 2개만 큐에 넣는다([AnalysisQueue.want]).
  */
 class BookReaderContent(
@@ -95,6 +96,8 @@ class BookReaderContent(
     private var pendingEnsure: Int? = null
     @Volatile private var lastTasks: List<AnalysisQueue.Task> = emptyList()
     @Volatile private var resumed = false
+    /** 읽던 위치 저장 규칙(lock 안에서). */
+    private val gate = PositionGate()
 
     val bookId: Long? get() = book?.id
 
@@ -236,8 +239,13 @@ class BookReaderContent(
             val ch = synchronized(lock) { chapters.lastOrNull { it.firstOrd <= top.ord } }
             if (ch != null) {
                 if (mode == ReadMode.CONTINUOUS) synchronized(lock) { current = ch.index }
-                io.launch { store.savePosition(b.id, ch.index, top.ord - ch.firstOrd) }
+                // 이 화면에서 실제로 움직였을 때만(뒤로 가기 스택에서 돌아와 복원된 자리로 남의 새 위치를 덮어쓰지 않게).
+                val para = top.ord - ch.firstOrd
+                if (synchronized(lock) { gate.settle(ch.index, para) }) io.launch { store.savePosition(b.id, ch.index, para) }
             }
+            // 장의 마지막 문단이 보였으면 그 장은 읽음.
+            val done = synchronized(lock) { ReadMarks.finished(chapters, visible.map { it.ord }) }
+            if (done.isNotEmpty()) io.launch { store.markRead(done.map { it.id }) }
         }
         // 2) 보이는 문단 + 뒤 2개만 분석(빨리 지나친 문단은 여기 오지 않는다 — 멈췄을 때만 불린다).
         val tasks = (visible + after)
@@ -273,6 +281,7 @@ class BookReaderContent(
             requestScroll(ch.firstOrd)
             initialized = true
         }
+        synchronized(lock) { gate.moved(index, 0) }
         io.launch { store.savePosition(b.id, index, 0) }
         trigger.value++
     }

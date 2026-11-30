@@ -137,7 +137,11 @@ fun BookDetailScreen(slug: String, onBack: () -> Unit, onRead: (slug: String, ch
                             val single = r.chapters.size == 1
                             TocLine(
                                 title = r.part.title,
-                                sub = if (single) null else "${r.chapters.size}장",
+                                sub = when {
+                                    r.chapters.all { it.read } -> "읽음"
+                                    single -> null
+                                    else -> "${r.chapters.size}장"
+                                },
                                 enabled = r.chapters.any { it.ready },
                                 bold = true,
                                 chevron = if (single) GlossIcons.chevronRight else null,
@@ -148,7 +152,11 @@ fun BookDetailScreen(slug: String, onBack: () -> Unit, onRead: (slug: String, ch
                         }
                         is TocRow.Chapter -> TocLine(
                             title = r.chapter.title,
-                            sub = if (!r.chapter.ready) "넣는 중" else null,
+                            sub = when {
+                                !r.chapter.ready -> "넣는 중"
+                                r.chapter.read -> "읽음"
+                                else -> null
+                            },
                             enabled = r.chapter.ready,
                             indent = r.indent,
                             chevron = GlossIcons.chevronRight,

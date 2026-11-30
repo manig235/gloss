@@ -236,14 +236,15 @@ fun BibleBookScreen(code: String, onBack: () -> Unit, onRead: (slug: String, cha
                 }
             }
             items(s.chapters, key = { it.id }) { ch ->
-                ChapterCell(ch.index + 1, current = started && ch.index == s.book.posChapter, opened = ch.ready) { onRead(bb.slug, ch.index) }
+                ChapterCell(ch.index + 1, current = started && ch.index == s.book.posChapter, read = ch.read) { onRead(bb.slug, ch.index) }
             }
         }
     }
 }
 
+/** 장 칸. read = 끝까지 읽은 장(본문이 만들어졌다는 ready와 다르다 — 한번에 읽기로 미리 채워진 장은 읽음이 아니다). */
 @Composable
-private fun ChapterCell(n: Int, current: Boolean, opened: Boolean, onClick: () -> Unit) {
+private fun ChapterCell(n: Int, current: Boolean, read: Boolean, onClick: () -> Unit) {
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
     val shape = RoundedCornerShape(12.dp)
@@ -254,11 +255,11 @@ private fun ChapterCell(n: Int, current: Boolean, opened: Boolean, onClick: () -
             .background(
                 when {
                     current -> c.surfaceBrandPrimary
-                    opened -> c.surfaceBrandSubtle
+                    read -> c.surfaceBrandSubtle
                     else -> c.surfaceNeutralSecondary
                 },
             )
-            .then(if (opened && !current) Modifier.border(1.dp, c.lineBrandPrimary.copy(alpha = 0.25f), shape) else Modifier)
+            .then(if (read && !current) Modifier.border(1.dp, c.lineBrandPrimary.copy(alpha = 0.25f), shape) else Modifier)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -266,8 +267,8 @@ private fun ChapterCell(n: Int, current: Boolean, opened: Boolean, onClick: () -
             "$n",
             style = t.body1Bold,
             color = when {
-                current -> c.foregroundBrandInverse
-                opened -> c.foregroundBrandPrimary
+                current -> c.staticWhite // 파란 칸 위 흰 글자(foregroundBrandInverse는 파란색이라 안 보였다)
+                read -> c.foregroundBrandPrimary
                 else -> c.foregroundNeutralPrimary
             },
             textAlign = TextAlign.Center,

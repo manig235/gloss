@@ -58,6 +58,8 @@ data class BookChapter(
     val wordCount: Int,
     /** 본문이 다 들어갔는가(받는 중이거나 성경처럼 아직 안 만든 장은 false). */
     val ready: Boolean,
+    /** 사용자가 끝까지 읽었는가(마지막 문단이 화면에 보였음). 본문이 들어 있다는 뜻의 [ready]와 다르다. */
+    val read: Boolean = false,
 )
 
 data class BookSegment(

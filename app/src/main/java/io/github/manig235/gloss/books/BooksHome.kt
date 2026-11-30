@@ -109,7 +109,11 @@ fun LazyListScope.booksTab(
     }
     if (state.mine.isNotEmpty()) {
         item("books-mine-title") { SubTitle("내 책") }
-        items(state.mine, key = { "mine-${it.entry.path}" }) { s -> ShelfRow(s, onClick = { onDetail(s.entry.path) }) }
+        items(state.mine, key = { "mine-${it.entry.path}" }) { s ->
+            // 받다가 실패·중단된 책은 카드에서 바로 다시 받기(한 번 누르기).
+            val retry = if (s.book?.state == BookState.FAILED) ({ BookLibrary.download(s.entry) }) else null
+            ShelfRow(s, onClick = { onDetail(s.entry.path) }, onDownload = retry, downloadLabel = "다시 받기")
+        }
         item("books-avail-title") { Spacer(Modifier.height(12.dp)); SubTitle("받을 수 있는 책") }
     }
     items(state.available, key = { "avail-${it.entry.path}" }) { s ->
@@ -186,7 +190,7 @@ internal fun statusText(b: Book?): String? = when (b?.state) {
 }
 
 @Composable
-private fun ShelfRow(s: ShelfItem, onClick: () -> Unit, onDownload: (() -> Unit)? = null) {
+private fun ShelfRow(s: ShelfItem, onClick: () -> Unit, onDownload: (() -> Unit)? = null, downloadLabel: String = "받기") {
     val colors = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
     val b = s.book
@@ -223,7 +227,7 @@ private fun ShelfRow(s: ShelfItem, onClick: () -> Unit, onDownload: (() -> Unit)
             }
         }
         Spacer(Modifier.width(12.dp))
-        if (onDownload != null) SmallButton("받기", onClick = onDownload)
+        if (onDownload != null) SmallButton(downloadLabel, onClick = onDownload)
         else GlossIcon(GlossIcons.chevronRight, colors.foregroundNeutralTertiary, size = 20.dp)
     }
 }

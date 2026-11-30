@@ -59,6 +59,17 @@ class BookStore(private val db: GlossDb) {
             arrayOf<Any>(chapter, paragraph, System.currentTimeMillis(), id))
     }
 
+    /** 끝까지 읽은 장 표시(이미 읽은 장은 그대로). 새로 표시한 장이 있으면 버전을 올린다(장 격자·목차가 다시 읽게). */
+    fun markRead(chapterIds: Collection<Long>) {
+        if (chapterIds.isEmpty()) return
+        val n = db.writableDatabase.compileStatement(
+            "UPDATE book_chapters SET read_at=? WHERE read_at IS NULL AND id IN (${chapterIds.joinToString(",")})").use {
+            it.bindLong(1, System.currentTimeMillis())
+            it.executeUpdateDelete()
+        }
+        if (n > 0) db.bumpBooks()
+    }
+
     fun touchOpened(id: Long) {
         db.writableDatabase.execSQL("UPDATE books SET opened_at=? WHERE id=?", arrayOf<Any>(System.currentTimeMillis(), id))
         db.bumpBooks()
@@ -218,6 +229,7 @@ class BookStore(private val db: GlossDb) {
     private fun readChapter(c: Cursor) = BookChapter(
         id = c.long("id"), bookId = c.long("book_id"), partId = c.longOrNull("part_id"), index = c.int("idx"), title = c.str("title")!!,
         firstOrd = c.int("first_ord"), paragraphCount = c.int("para_count"), wordCount = c.int("word_count"), ready = c.int("ready") == 1,
+        read = c.longOrNull("read_at") != null,
     )
 
     private fun readSegment(c: Cursor) = BookSegment(

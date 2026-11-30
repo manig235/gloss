@@ -6,7 +6,7 @@ package io.github.manig235.gloss.data
  * 새로 설치할 때도 v1을 만든 뒤 마이그레이션을 차례로 적용한다(새 설치와 업그레이드가 같은 스키마가 되게).
  */
 object GlossSchema {
-    const val VERSION = 2
+    const val VERSION = 3
 
     /** annotations와 cards가 공유하는 WordInfo 컬럼. */
     const val WORD_COLUMNS_DDL = """
@@ -231,12 +231,18 @@ object GlossSchema {
         END""",
     )
 
+    /** v2 → v3: 장 "읽음"을 본문 유무(ready)와 따로 기록(끝까지 읽은 시각). */
+    val V2_TO_V3: List<String> = listOf(
+        "ALTER TABLE book_chapters ADD COLUMN read_at INTEGER",
+    )
+
     /** [from] 버전 DB를 [to]까지 올리는 SQL을 차례로 [exec]에 넘긴다. */
     fun migrate(from: Int, to: Int, exec: (String) -> Unit) {
         var v = from
         while (v < to) {
             when (v) {
                 1 -> V1_TO_V2.forEach(exec)
+                2 -> V2_TO_V3.forEach(exec)
                 else -> error("알 수 없는 DB 버전 $v")
             }
             v++

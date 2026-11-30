@@ -80,6 +80,17 @@ class GlossSchemaTest {
         assertEquals("B · 1장", str("SELECT source_label FROM cards WHERE lemma='hi'"))
     }
 
+    @Test fun v2ToV3_addsReadAt_keepsChapters() {
+        GlossSchema.V1.forEach(::exec)
+        GlossSchema.migrate(1, 2, ::exec)
+        exec("INSERT INTO books (id, slug, source, title, added_at) VALUES (1, 'a/b', 'se', 'B', 0)")
+        exec("INSERT INTO book_chapters (id, book_id, idx, title, first_ord, para_count, ready) VALUES (1, 1, 0, 'C', 0, 1, 1)")
+        GlossSchema.migrate(2, 3, ::exec)
+        assert("read_at" in columns("book_chapters"))
+        // 본문이 들어 있어도(ready=1) 읽음은 아니다.
+        assertEquals(1L, long("SELECT COUNT(*) FROM book_chapters WHERE ready=1 AND read_at IS NULL"))
+    }
+
     @Test fun freshInstallMatchesMigratedSchema() {
         GlossSchema.create(::exec)
         val fresh = listOf("sentences", "annotations", "cards", "taps", "books", "book_chapters", "book_segments", "book_paragraphs").associateWith(::columns)

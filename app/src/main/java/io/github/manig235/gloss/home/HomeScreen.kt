@@ -152,14 +152,17 @@ fun HomeScreen(
     var pasteOpen by remember { mutableStateOf(false) }
     // 위 전환 탭 [기사 | 책]. 마지막 탭을 기억한다.
     var tab by remember { mutableIntStateOf(Graph.settings.homeTab) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val books by io.github.manig235.gloss.books.rememberBooksHome(resumeTick)
     val openArticle: (Article) -> Unit = { a -> if (a.id > 0) onOpenArticle(a.id) else onOpenUrl(a.url) }
 
     Box(Modifier.fillMaxSize().background(c.backgroundNeutralPrimary)) {
-        WantedPullToRefreshBox(isRefreshing = refreshing && tab == 0, onRefresh = { if (tab == 0) refresh() }, modifier = Modifier.fillMaxSize()) {
+        // 당겨서 새로 고침은 기사 탭에만(책 탭은 새로 고칠 것이 없어 표시도 띄우지 않는다).
+        val list: @Composable () -> Unit = {
             val bars = WindowInsets.systemBars.asPaddingValues()
             LazyColumn(
                 Modifier.fillMaxSize(),
+                state = listState,
                 contentPadding = PaddingValues(top = bars.calculateTopPadding(), bottom = bars.calculateBottomPadding() + 32.dp),
             ) {
                 item("header") { Header(onVocab = onVocab, onSettings = onSettings) }
@@ -209,6 +212,8 @@ fun HomeScreen(
                 }
             }
         }
+        if (tab == 0) WantedPullToRefreshBox(isRefreshing = refreshing, onRefresh = ::refresh, modifier = Modifier.fillMaxSize()) { list() }
+        else Box(Modifier.fillMaxSize()) { list() }
         // 스크롤한 글이 상태 표시줄 글자와 겹치지 않게 그 높이만큼 배경색으로 덮는다.
         Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(c.backgroundNeutralPrimary))
     }
