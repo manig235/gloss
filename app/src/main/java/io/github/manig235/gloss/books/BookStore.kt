@@ -187,6 +187,19 @@ class BookStore(private val db: GlossDb) {
         return ch.copy(ready = true)
     }
 
+    /**
+     * 본문 없는 장 자리(ready=0)만 만든다. 성경처럼 장을 처음 열 때 채우는 책은 권을 처음 열 때 모든 장을 이걸로 만들어 두면
+     * 목차·"다음 장"·한번에 읽기가 동작하고, 읽기 화면이 그 장을 열기 직전에 BookSourceAdapter.ensureChapter → [fillChapter]를 부른다.
+     */
+    fun addChapterShell(bookId: Long, partId: Long?, index: Int, title: String, firstOrd: Int): Long {
+        val id = db.writableDatabase.insertOrThrow("book_chapters", null, ContentValues().apply {
+            put("book_id", bookId); put("part_id", partId); put("idx", index); put("title", title)
+            put("first_ord", firstOrd); put("para_count", 0); put("word_count", 0); put("ready", 0)
+        })
+        db.bumpBooks()
+        return id
+    }
+
     /** 받다가 앱이 꺼진 책(받는 중·넣는 중으로 남은 것)을 실패로 돌린다. 앱 시작 때 한 번. */
     fun failInterrupted() {
         db.writableDatabase.execSQL("UPDATE books SET state=?, error=? WHERE state IN (?, ?)",
