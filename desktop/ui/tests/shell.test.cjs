@@ -16,6 +16,13 @@ test('허용한 요청만', () => {
   assert.ok(!validCall('settings.set', {settings: {homeTab: 3}}));
   assert.ok(validCall('settings.set', {settings: {model: null, homeTab: 1}}));
   assert.ok(!validCall('review.submit', {typed: 'x'.repeat(501)}));
+  // 복습 "알아요"·되돌리기, 단어장 설정(자동 추가·하루 새 단어).
+  assert.ok(validCall('review.known', {}));
+  assert.ok(validCall('review.undoKnown', {}));
+  assert.ok(validCall('settings.set', {settings: {autoAdd: false, newPerDay: 0}}));
+  assert.ok(!validCall('settings.set', {settings: {autoAdd: 'yes'}}));
+  assert.ok(!validCall('settings.set', {settings: {newPerDay: -1}}));
+  assert.ok(!validCall('settings.set', {settings: {newPerDay: 10000}}));
 });
 
 test('로그인은 auth.openai.com https만, 외부 링크는 https만', () => {

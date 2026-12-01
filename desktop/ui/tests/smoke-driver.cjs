@@ -350,6 +350,18 @@ module.exports = ({app, window, browser}) => {
       await waitFor(`document.querySelectorAll('.vocab-row').length >= 2`, '단어장(직접 + 자동)');
       await shot('vocab-auto-added');
 
+      // 복습 "알아요"(셸 허용 목록을 거쳐): 단어장에서 빠지고, 되돌리면 돌아온다.
+      const vocabCount = `window.gloss.call('vocab.list').then(l => l.length)`;
+      const before = await js(vocabCount);
+      await click('.nav-item', '복습');
+      await waitFor(`!!document.querySelector('.slot')`, '복습 입력칸(알아요)');
+      await click('button', '알아요');
+      await waitFor(`!!document.querySelector('.known-notice')`, '알아요 안내');
+      await shot('review-known');
+      await waitFor(`${vocabCount}.then(n => n === ${before} - 1)`, '알아요로 빠짐');
+      await click('.known-notice button', '되돌리기');
+      await waitFor(`${vocabCount}.then(n => n === ${before})`, '되돌리기');
+
       await books();
 
       await click('.nav-item', '설정');

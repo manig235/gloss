@@ -4,7 +4,7 @@ const ACTIONS = new Set([
   'articles.list', 'articles.sample', 'reader.open', 'reader.close', 'reader.word', 'reader.sentence', 'reader.marker',
   'reader.closePopup', 'reader.add', 'reader.remove', 'reader.retryPopup', 'reader.retryExplain', 'reader.retryParagraph',
   'reader.visible', 'reader.settled', 'vocab.list', 'vocab.delete', 'review.start', 'review.state', 'review.hint',
-  'review.submit', 'review.next',
+  'review.submit', 'review.next', 'review.known', 'review.undoKnown',
   // 책(DesktopBooks.kt)
   'books.home', 'books.detail', 'books.download', 'books.delete', 'books.open', 'books.mode', 'books.chapter', 'books.source',
   'bible.home', 'bible.book', 'bible.notes', 'bible.locate',
@@ -40,6 +40,8 @@ function validCall(action, params) {
     if ('homeTab' in s && ![0, 1].includes(s.homeTab)) return false;
     if ('onboardingDone' in s && typeof s.onboardingDone !== 'boolean') return false;
     if ('showBibleNotes' in s && typeof s.showBibleNotes !== 'boolean') return false;
+    if ('autoAdd' in s && typeof s.autoAdd !== 'boolean') return false;
+    if ('newPerDay' in s && !(int(s.newPerDay) && s.newPerDay <= 500)) return false;
   }
   if (!validArticles(action, params)) return false;
   return true;
