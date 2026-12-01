@@ -23,12 +23,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Chrome 등에서 "공유 → Gloss"로 기사 URL을 받는다(주소 없는 글은 글 문서로 연다). -->
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
+            <!-- 공유 창 맨 윗줄 "Gloss로 분석"(바로 공유, res/xml/shortcuts.xml). -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- 아무 앱에서 글을 고르면 선택 메뉴에 "Gloss로 분석"(ACTION_PROCESS_TEXT). 그 앱 위에 읽기 화면을 띄운다. -->
@@ -39,6 +37,13 @@
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- "공유 → Gloss": 기사 링크는 메인 화면의 기사 가져오기로 넘기고, 그 밖의 글은 그 앱 위 읽기 화면으로.
+                 공유 창 맨 윗줄 "Gloss로 분석"(res/xml/shortcuts.xml)도 이 화면으로 온다 — 바로 공유는 받는 화면에 이 필터가 있어야 뜬다. -->
+            <intent-filter android:label="@string/app_name">
+                <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>

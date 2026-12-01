@@ -20,5 +20,6 @@ object AppInit {
         io.github.manig235.gloss.update.UpdateScheduler.apply(app) // 하루 한 번 새 버전 확인(update/)
         io.github.manig235.gloss.review.DailyReminder.schedule(app) // 하루 한 번 알림 예약(review/)
         io.github.manig235.gloss.books.BooksAndroid.init(app) // 받기 준비·성경(BSB) 자산·끊긴 받기는 실패로(books/)
+        io.github.manig235.gloss.reader.ShareShortcut.publish(app) // 공유 창 맨 윗줄 "Gloss로 분석"(reader/)
     }
 }

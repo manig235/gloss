@@ -40,6 +40,16 @@ class HomeLogicTest {
         assertEquals("읽은 글의 어려운 단어가 여기에 쌓여요", HomeLogic.reviewSubtitle(0))
     }
 
+    @Test fun articleLinkInSentText() {
+        // 공유: "제목 + 링크"면 기사로.
+        assertEquals("https://www.bbc.com/news/x-1", HomeLogic.articleLinkIn("Big story https://www.bbc.com/news/x-1", anyUrl = true))
+        // 고른 글·복사한 글: 링크 하나뿐일 때만 기사, 링크가 든 문단은 글 그대로.
+        assertEquals("https://www.bbc.com/news/x-1", HomeLogic.articleLinkIn("  https://www.bbc.com/news/x-1\n", anyUrl = false))
+        assertEquals(null, HomeLogic.articleLinkIn("Read the report at https://www.bbc.com/news/x-1 for details.", anyUrl = false))
+        assertEquals(null, HomeLogic.articleLinkIn("No link here.", anyUrl = true))
+        assertEquals(null, HomeLogic.articleLinkIn(null, anyUrl = true))
+    }
+
     @Test fun extractUrl() {
         assertEquals("https://www.bbc.com/news/x-1", HomeLogic.extractUrl("읽어 봐 https://www.bbc.com/news/x-1."))
         assertEquals("http://ft.com/a?b=1", HomeLogic.extractUrl("http://ft.com/a?b=1"))

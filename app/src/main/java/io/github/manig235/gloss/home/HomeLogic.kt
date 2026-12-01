@@ -54,6 +54,15 @@ internal object HomeLogic {
         return url.takeIf { host.contains('.') && !host.startsWith('.') }
     }
 
+    /**
+     * 다른 앱에서 받은 글이 기사 링크인가(그러면 앱 안 브라우저로 기사를 가져오고, 아니면 글 자체를 읽기 화면으로).
+     * [anyUrl]: 공유는 "제목 + 링크"로 오니 글 속 아무 링크나 기사로 본다. 고른 글·복사한 글은 글 전체가 링크 하나일 때만.
+     */
+    fun articleLinkIn(text: String?, anyUrl: Boolean): String? {
+        val url = extractUrl(text) ?: return null
+        return url.takeIf { anyUrl || text!!.trim().none { it.isWhitespace() } }
+    }
+
     /** 공유 기사(web) 등에서 보일 도메인: "https://www.ft.com/x" → "ft.com". */
     fun hostOf(url: String): String =
         url.substringAfter("://").substringBefore('/').substringBefore('?').removePrefix("www.")

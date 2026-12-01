@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 공유 창 맨 윗줄(바로 공유) "Gloss로 분석": 고른 글을 그 앱 위 읽기 화면으로. reader/ShareShortcut이 바로가기를 올린다. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="io.github.manig235.gloss.reader.TextReaderActivity">
+        <data android:mimeType="text/plain" />
+        <category android:name="io.github.manig235.gloss.category.ANALYZE_TEXT" />
+    </share-target>
+</shortcuts>
