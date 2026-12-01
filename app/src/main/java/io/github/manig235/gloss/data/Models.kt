@@ -52,6 +52,8 @@ data class WordInfo(
     val antonyms: List<String> = emptyList(),
     val exampleEn: String? = null,
     val exampleKo: String? = null,
+    /** 이 뜻의 난이도(CEFR "A1"…"C2"). 미리 분석이 매긴다(즉석 조회·옛 분석은 null). 자동 추가가 어려운 단어부터 고를 때 쓴다. */
+    val level: String? = null,
 ) {
     /** 발음·유의어·반의어·예문이 채워졌나(미리 분석은 뜻·품사만 만들고, 나머지는 누를 때 채운다). */
     val hasDetails: Boolean get() = ipa != null || synonyms.isNotEmpty() || antonyms.isNotEmpty() || exampleEn != null
@@ -74,7 +76,7 @@ enum class CardState(val code: Int) {
 }
 
 /**
- * 단어장 카드. 단어를 누르면 자동으로 만들어진다(lemma 기준 하나).
+ * 단어장 카드(lemma 기준 하나). 단어 팝업의 "단어장에 추가"로 만들거나, 읽은 문단의 어려운 단어를 자동으로 넣는다([auto]).
  * sentence는 처음 만난 기사 문장이고, 퀴즈는 그 안의 [answerStart, answerEnd)를 빈칸으로 만든다(정답 = 그 부분 문자열).
  */
 data class Card(
@@ -97,6 +99,8 @@ data class Card(
     val lastReview: Long? = null,
     /** 책에서 저장한 카드의 위치. null이면 기사 카드(articleId·articleUrl). */
     val source: CardSource? = null,
+    /** 읽은 문단에서 앱이 자동으로 넣은 카드(사용자가 "단어장에 추가"를 누른 것은 false). */
+    val auto: Boolean = false,
 ) {
     val answer: String get() = sentence.substring(answerStart, answerEnd)
 

@@ -9,6 +9,7 @@ import io.github.manig235.gloss.reader.ArticleContent
 import io.github.manig235.gloss.reader.ExplainState
 import io.github.manig235.gloss.reader.Popup
 import io.github.manig235.gloss.reader.ReaderContent
+import io.github.manig235.gloss.reader.ReaderEvent
 import io.github.manig235.gloss.reader.ReaderSession
 import io.github.manig235.gloss.reader.ReaderUi
 import io.github.manig235.gloss.reader.SentencePopup
@@ -28,7 +29,8 @@ import java.util.UUID
 
 /**
  * 열린 읽기 화면들. 화면 하나 = 안드로이드와 같은 [ReaderSession] 하나(단일 스레드 [main] 디스패처 위).
- * 상태가 바뀌면 [emit]으로 UI에 보낸다: "reader.ui"(본문·분석 상태, 바뀔 때만)와 "reader.popup"(팝업·문장 해설).
+ * 상태가 바뀌면 [emit]으로 UI에 보낸다: "reader.ui"(본문·분석 상태, 바뀔 때만)와 "reader.popup"(팝업·문장 해설),
+ * "reader.autoAdded"(읽은 문단의 어려운 단어를 단어장에 자동으로 넣음).
  *
  * 책은 [open]에 BookReaderContent를 넘긴다(DesktopBooks). reader.ui에 "book"(BookUi)이 더 실리고, "reader.scroll"로 스크롤 요청이 간다.
  */
@@ -59,6 +61,12 @@ class ReaderHub(private val main: CoroutineDispatcher, private val emit: (String
                 val msg = JSONObject().put("id", id).put("popup", p?.let { encodePopup(it, ex, ui) } ?: JSONObject.NULL)
                 val text = msg.toString()
                 if (text != last) { last = text; emit("reader.popup", msg) }
+            }
+        }
+        // 어려운 단어 자동 추가: UI는 처음 한 번(firstTime) 안내를 띄운다(본문에는 단어장 밑줄로 보인다).
+        scope.launch {
+            session.events.collect { e ->
+                if (e is ReaderEvent.AutoAdded) emit("reader.autoAdded", JSONObject().put("id", id).put("lemmas", JSONArray(e.lemmas)).put("firstTime", e.firstTime))
             }
         }
         // 책: 모드 전환·장 이동·처음 열기 때 "이 문단을 맨 위로"(seq가 바뀌면 새 요청).

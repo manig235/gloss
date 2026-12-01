@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {Button, Select, Option, Switch} from '@montage-ui/core';
+import {Button, Select, Option, Switch, SegmentedControl, SegmentedControlItem} from '@montage-ui/core';
 import {call, control, type AppState} from './api';
 import {Account} from './Account';
 import {ArticleSettings} from './ArticleSettings';
@@ -36,6 +36,22 @@ export function Settings({state}: {state: AppState}) {
       {!loggedIn && <p className="muted small">로그인하면 다른 모델도 고를 수 있어요.</p>}
     </section>
     <ArticleSettings/>
+    <section className="settings-section">
+      <h2>단어장</h2>
+      <label className="switch-row">
+        <span><strong>어려운 단어 자동 추가</strong><span className="muted small">읽은 문단의 어려운 단어를 글(책은 장)마다 최대 10개 넣어요. 뺀 단어는 다시 넣지 않아요.</span></span>
+        <Switch checked={state.settings.autoAdd !== false} onCheckedChange={v => void call('settings.set', {settings: {autoAdd: v}})}/>
+      </label>
+      <div className="switch-row">
+        <span><strong>하루 새 단어</strong><span className="muted small">복습에 처음 나오는 단어 수예요. 나머지는 다음 날로 넘어가요.</span></span>
+        <SegmentedControl size="small" value={String(state.settings.newPerDay ?? 20)} onValueChange={v => void call('settings.set', {settings: {newPerDay: Number(v)}})}>
+          <SegmentedControlItem value="10">10개</SegmentedControlItem>
+          <SegmentedControlItem value="20">20개</SegmentedControlItem>
+          <SegmentedControlItem value="30">30개</SegmentedControlItem>
+          <SegmentedControlItem value="0">제한 없음</SegmentedControlItem>
+        </SegmentedControl>
+      </div>
+    </section>
     <section className="settings-section">
       <h2>책</h2>
       <label className="switch-row">

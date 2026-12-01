@@ -121,7 +121,7 @@ fun HomeScreen(
         Graph.settings.selectedSources.mapNotNull { SourceCatalog.byId(it) }.sortedBy { SourceCatalog.sources.indexOf(it) }
     }
     val due by produceState(0, cardsVersion, resumeTick, fake) {
-        value = if (fake) HomeDebug.FAKE_DUE else withContext(Dispatchers.IO) { runCatching { Graph.vocab.dueCount() }.getOrDefault(0) }
+        value = if (fake) HomeDebug.FAKE_DUE else withContext(Dispatchers.IO) { runCatching { io.github.manig235.gloss.review.ReviewRepo.dueCount() }.getOrDefault(0) }
     }
     val recent by produceState(emptyList<Article>(), articlesVersion, fake) {
         value = if (fake) HomeDebug.recent() else withContext(Dispatchers.IO) { runCatching { Graph.articles.recent(5) }.getOrDefault(emptyList()) }

@@ -182,6 +182,14 @@ private fun MainPage(onOpen: (Page) -> Unit, onVocab: () -> Unit) {
     AiSection(settingsVersion)
     Section("단어장") {
         GlossCard {
+            SwitchRow(
+                "어려운 단어 자동 추가",
+                "읽은 문단의 어려운 단어를 글(책은 장)마다 최대 10개 넣어요. 뺀 단어는 다시 넣지 않아요",
+                remember(settingsVersion) { s.autoAdd },
+            ) { s.autoAdd = it }
+            CardDivider()
+            NewPerDayRow(remember(settingsVersion) { s.newPerDay }) { s.newPerDay = it }
+            CardDivider()
             NavRow(
                 title = "단어장 열기",
                 desc = "오른쪽 위에서 엑셀용 CSV로 내보내거나 카카오톡 등으로 공유할 수 있어요.",
@@ -199,6 +207,30 @@ private fun MainPage(onOpen: (Page) -> Unit, onVocab: () -> Unit) {
     UpdateSection()
     AboutSection()
     DebugSection()
+}
+
+/** 복습에 하루 새로 나오는 단어 수(0 = 제한 없음). */
+@Composable
+private fun NewPerDayRow(value: Int, onChange: (Int) -> Unit) {
+    val c = DesignSystemTheme.colors
+    val t = DesignSystemTheme.typography
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Text("하루 새 단어", style = t.body1Medium, color = c.foregroundNeutralPrimary)
+        Spacer(Modifier.height(2.dp))
+        Caption("복습에 처음 나오는 단어 수예요. 나머지는 다음 날로 넘어가요.")
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((n, label) in listOf(10 to "10개", 20 to "20개", 30 to "30개", 0 to "제한 없음")) {
+                com.wanted.android.wanted.design.actions.chip.WantedChip(
+                    text = label,
+                    size = WantedChipContract.ChipSize.Medium,
+                    variant = WantedChipContract.ChipVariant.Solid,
+                    isActive = value == n,
+                    onClick = { onChange(n) },
+                )
+            }
+        }
+    }
 }
 
 // ---- 알림 ----------------------------------------------------------------------

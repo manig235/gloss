@@ -17,6 +17,8 @@ import java.util.Locale
 class ArticleContent(private val articleId: Long) : ReaderContent {
     private val doc = DocKey.article(articleId)
     @Volatile private var article: Article? = null
+    /** 본문이 있는 문단 수(자동 추가 단위 크기). */
+    @Volatile private var size = 0
 
     override val changes: Flow<Any> = Graph.db.articlesVersion
 
@@ -24,6 +26,7 @@ class ArticleContent(private val articleId: Long) : ReaderContent {
         val a = Graph.articles.get(articleId) ?: return null
         article = a
         val rows = Graph.articles.paragraphs(articleId).map { ReaderRow(it.index, doc, it.index, it.text, it.state) }
+        size = rows.count { it.text.isNotBlank() }
         val meta = listOfNotNull(a.byline?.takeIf { it.isNotBlank() }, formatDate(a.publishedAt ?: a.fetchedAt)).joinToString("  ·  ")
         return ContentSnapshot(
             head = ReaderHead(a.title, sourceName(a), meta),
@@ -48,6 +51,8 @@ class ArticleContent(private val articleId: Long) : ReaderContent {
     override fun origin(row: ReaderRow, offset: Int): CardOrigin = CardOrigin(articleId, article?.title, article?.url)
 
     override fun isSameOrigin(card: Card): Boolean = card.source == null && card.articleId == articleId
+
+    override fun unitOf(row: ReaderRow): PickUnit? = size.takeIf { it > 0 }?.let { PickUnit("article:$articleId", it) }
 
     private fun sourceName(a: Article): String =
         SourceCatalog.sources.firstOrNull { it.id == a.sourceId }?.name

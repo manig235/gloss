@@ -228,7 +228,7 @@ private fun WelcomeStep(onStart: () -> Unit) {
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             FeatureRow(GlossIcons.document, "오늘의 기사", "고른 매체·주제에서 매일 한 편을 골라 드려요")
-            FeatureRow(GlossIcons.sparkle, "눌러서 뜻 보기", "문맥에 맞는 뜻을 보고, 모르는 단어는 단어장에 추가해요")
+            FeatureRow(GlossIcons.sparkle, "읽으면 단어장이 생겨요", "어려운 단어는 저절로 모이고, 누르면 문맥에 맞는 뜻이 떠요")
             FeatureRow(GlossIcons.history, "그 문장으로 복습", "잊을 때쯤, 처음 만난 기사 문장으로 다시 물어봐요")
         }
     }

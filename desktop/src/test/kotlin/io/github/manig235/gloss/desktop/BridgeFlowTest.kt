@@ -82,6 +82,96 @@ class BridgeFlowTest {
         call("reader.close", JSONObject().put("readerId", rid))
     }
 
+    /**
+     * 어려운 단어 자동 추가: 스크롤이 멈춘 채 머문 문단만 "읽음" → 단위(기사)마다 정해진 수만 넣는다(6문단 → 2개).
+     * 하루 새 단어 상한, 복습의 "알아요"(빼고 다시 안 넣음)·되돌리기, 다시 열어도 더 넣지 않는 것까지.
+     */
+    @Test fun autoAddFromReadParagraphs() {
+        val dwell = io.github.manig235.gloss.vocab.AutoPick.dwellMs
+        io.github.manig235.gloss.vocab.AutoPick.dwellMs = 150
+        try {
+            val settings = (call("app.state") as JSONObject).getJSONObject("settings")
+            assertTrue(settings.getBoolean("autoAdd"))
+            assertEquals(20, settings.getInt("newPerDay"))
+
+            val articleId = (call("articles.sample") as JSONObject).getLong("id")
+            val rid = (call("reader.open", JSONObject().put("articleId", articleId)) as JSONObject).getString("id")
+            event("reader.ui", 60_000) { d ->
+                d.getString("id") == rid && d.optJSONObject("ui")?.getJSONArray("paragraphs")?.let { ps -> (0 until ps.length()).all { ps.getJSONObject(it).getString("state") == "DONE" } } == true
+            }
+            assertEquals(0, (call("vocab.list") as JSONArray).length())
+
+            // 첫 두 문단만 보다가 멈춤 → 6문단 기사의 상한 2개 중 읽은 만큼(2/6 → 1개).
+            call("reader.settled", JSONObject().put("readerId", rid).put("first", 0).put("last", 1))
+            val first = event("reader.autoAdded") { it.getString("id") == rid }
+            assertTrue("처음 한 번은 안내", first.getBoolean("firstTime"))
+            assertEquals(1, first.getJSONArray("lemmas").length())
+            // 끝까지 읽음 → 2개(상한). 두 번째는 안내 없이.
+            call("reader.settled", JSONObject().put("readerId", rid).put("first", 2).put("last", 5))
+            assertFalse(event("reader.autoAdded") { it.getString("id") == rid }.getBoolean("firstTime"))
+            val vocab = call("vocab.list") as JSONArray
+            assertEquals(2, vocab.length())
+            assertTrue((0 until vocab.length()).all { vocab.getJSONObject(it).getBoolean("auto") && vocab.getJSONObject(it).getString("state") == "NEW" })
+            // 단어장 밑줄로 보인다.
+            event("reader.ui") { d ->
+                val ps = d.optJSONObject("ui")?.getJSONArray("paragraphs")
+                d.getString("id") == rid && ps != null && (0 until ps.length()).sumOf { ps.getJSONObject(it).getJSONArray("deck").length() } >= 2 * 2 // 단어 2개 × (시작, 끝)
+            }
+            call("reader.close", JSONObject().put("readerId", rid))
+
+            // 하루 새 단어 1개 → 한 판에 하나만, 남은 하나는 내일.
+            call("settings.set", JSONObject().put("settings", JSONObject().put("newPerDay", 1)))
+            assertEquals(1, (call("app.state") as JSONObject).getJSONObject("counts").getInt("due"))
+            var review = call("review.start") as JSONObject
+            assertEquals(1, review.getInt("total"))
+            // 맞힐 때까지(학습 단계면 이번 판 끝에 다시 나온다).
+            repeat(5) {
+                if (review.getString("phase") != "asking") return@repeat
+                val answer = review.getJSONObject("card").getJSONArray("targets").let { a -> (0 until a.length()).joinToString(" ") { a.getString(it) } }
+                call("review.submit", JSONObject().put("typed", answer))
+                review = call("review.next") as JSONObject
+            }
+            assertEquals("summary", review.getString("phase"))
+            review = call("review.start") as JSONObject
+            assertEquals("empty", review.getString("phase"))
+            assertEquals(1, review.getJSONObject("empty").getInt("newWaiting"))
+            assertFalse(review.getJSONObject("empty").isNull("nextDueText"))
+
+            // 제한 없음 → 남은 새 단어. "알아요" → 단어장에서 빠지고, 되돌리면 돌아온다.
+            call("settings.set", JSONObject().put("settings", JSONObject().put("newPerDay", 0)))
+            review = call("review.start") as JSONObject
+            assertEquals("asking", review.getString("phase"))
+            review = call("review.known") as JSONObject
+            assertTrue(review.getString("knownLemma").isNotBlank())
+            assertEquals(1, review.getJSONObject("summary").getInt("known"))
+            assertEquals(1, (call("vocab.list") as JSONArray).length())
+            call("review.undoKnown")
+            assertEquals(2, (call("vocab.list") as JSONArray).length())
+            call("review.start")
+            call("review.known")
+            val left = call("vocab.list") as JSONArray
+            assertEquals(1, left.length())
+
+            // 다시 열어 끝까지 읽어도 이 기사에서는 더 넣지 않는다(상한 2개를 이미 골랐고, 뺀 단어는 "아는 단어").
+            val rid2 = (call("reader.open", JSONObject().put("articleId", articleId)) as JSONObject).getString("id")
+            event("reader.ui") { d -> d.getString("id") == rid2 && (d.optJSONObject("ui")?.getJSONArray("paragraphs")?.length() ?: 0) == 6 }
+            call("reader.settled", JSONObject().put("readerId", rid2).put("first", 0).put("last", 5))
+            Thread.sleep(1_000)
+            assertEquals(1, (call("vocab.list") as JSONArray).length())
+            call("reader.close", JSONObject().put("readerId", rid2))
+
+            // 단어장에서 지운 단어도 "아는 단어"(다시 자동으로 넣지 않음).
+            call("vocab.delete", JSONObject().put("cardId", left.getJSONObject(0).getLong("id")))
+            assertEquals(0, (call("vocab.list") as JSONArray).length())
+
+            // 끄면 넣지 않는다.
+            call("settings.set", JSONObject().put("settings", JSONObject().put("autoAdd", false)))
+            assertFalse((call("app.state") as JSONObject).getJSONObject("settings").getBoolean("autoAdd"))
+        } finally {
+            io.github.manig235.gloss.vocab.AutoPick.dwellMs = dwell
+        }
+    }
+
     @Test fun readingVocabReviewFlow() {
         val state = call("app.state") as JSONObject
         assertEquals("offline", state.getString("analyzer"))

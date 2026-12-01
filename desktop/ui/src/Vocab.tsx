@@ -53,7 +53,7 @@ export function Vocab({state, go}: {state: AppState; go?: (r: Route) => void}) {
     {notice && <p className="notice" role="status">{notice}</p>}
     {cards && cards.length > 0 && <SearchField width="100%" placeholder="단어나 뜻으로 찾기" value={query} onChange={e => setQuery(e.target.value)} sx={{marginBottom: '12px'}}/>}
     {!cards ? <div className="row-loading"><Loading size={20}/></div>
-      : cards.length === 0 ? <div className="placeholder-card"><p>아직 단어가 없어요. 기사에서 모르는 단어를 누르고 "단어장에 추가"를 눌러 보세요.</p></div>
+      : cards.length === 0 ? <div className="placeholder-card"><p>아직 단어가 없어요. 글을 읽으면 어려운 단어가 여기에 저절로 모여요. 모르는 단어를 눌러 직접 넣을 수도 있어요.</p></div>
       : <ul className="vocab-list">
         {shown.map(c => <li key={c.id} className="vocab-row">
           <div className="vocab-main">
@@ -64,7 +64,7 @@ export function Vocab({state, go}: {state: AppState; go?: (r: Route) => void}) {
             </div>
             <p className="vocab-meaning">{c.meaningKo}</p>
             <p className="vocab-sentence">{c.sentence.slice(0, c.answerStart)}<mark>{c.sentence.slice(c.answerStart, c.answerEnd)}</mark>{c.sentence.slice(c.answerEnd)}</p>
-            <p className="vocab-meta">{c.source && <span>{c.source}</span>}<span className={c.isDue ? 'due' : ''}>{c.isDue ? '지금 복습' : `다음 복습 ${c.dueText}`}</span>{c.book && go && <button className="link small-link" onClick={() => void openBook(c)}>책에서 보기</button>}</p>
+            <p className="vocab-meta">{c.source && <span>{c.source}</span>}<span className={c.isDue && c.state !== 'NEW' ? 'due' : ''}>{c.state === 'NEW' ? '새 단어' : c.isDue ? '지금 복습' : `다음 복습 ${c.dueText}`}</span>{c.book && go && <button className="link small-link" onClick={() => void openBook(c)}>책에서 보기</button>}</p>
           </div>
           <IconButton aria-label={`${c.lemma} 단어장에서 빼기`} onClick={() => setDoomed(c)}><IconTrash width={18} height={18}/></IconButton>
         </li>)}
@@ -72,7 +72,7 @@ export function Vocab({state, go}: {state: AppState; go?: (r: Route) => void}) {
     <Modal open={doomed !== null} onOpenChange={v => { if (!v) setDoomed(null); }}>
       <ModalContainer size="medium" sx={{padding: '24px', borderRadius: '20px'}}>
         <ModalHeading sx={{margin: 0, fontSize: '18px', fontWeight: 700}}>“{doomed?.lemma}”를 단어장에서 뺄까요?</ModalHeading>
-        <p className="muted" style={{margin: '10px 0 20px'}}>복습 기록도 함께 지워져요.</p>
+        <p className="muted" style={{margin: '10px 0 20px'}}>복습 기록도 함께 지워지고, 이 단어는 다시 자동으로 넣지 않아요.</p>
         <div className="button-row end">
           <Button size="small" variant="outlined" color="assistive" onClick={() => setDoomed(null)}>취소</Button>
           <Button size="small" color="negative" onClick={() => { const c = doomed; setDoomed(null); if (c) void call('vocab.delete', {cardId: c.id}).then(reload); }}>빼기</Button>

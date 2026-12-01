@@ -85,7 +85,7 @@ object DailyReminder {
         val nm = NotificationManagerCompat.from(app)
         if (!nm.areNotificationsEnabled()) return false
         ensureChannel(app)
-        val (title, text) = content(TodayRepository.cached()?.featured?.title, Graph.vocab.dueCount())
+        val (title, text) = content(TodayRepository.cached()?.featured?.title, ReviewRepo.dueCount())
         val open = PendingIntent.getActivity(
             app, 0,
             Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),

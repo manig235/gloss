@@ -79,6 +79,21 @@ class GlossSettings(private val p: Prefs) {
         get() = p.getInt("skip_top_n", 2000)
         set(v) = edit { putInt("skip_top_n", v) }
 
+    /** 읽은 문단의 어려운 단어를 단어장에 자동으로 넣는다(기사·책의 장마다 최대 10개, vocab/AutoPick). 기본 켬. */
+    var autoAdd: Boolean
+        get() = p.getBoolean("auto_add", true)
+        set(v) = edit { putBoolean("auto_add", v) }
+
+    /** 자동 추가 안내(읽기 화면 아래 알림)를 이미 보였나. 처음 한 번만 보인다. */
+    var autoAddTipShown: Boolean
+        get() = p.getBoolean("auto_add_tip_shown", false)
+        set(v) = edit { putBoolean("auto_add_tip_shown", v) }
+
+    /** 복습에 하루 새로 내는 단어 수(0 = 제한 없음). 기본 20. */
+    var newPerDay: Int
+        get() = p.getInt("new_per_day", 20)
+        set(v) = edit { putInt("new_per_day", v) }
+
     /** 홈 위 전환 탭: 0 = 기사, 1 = 책. 마지막으로 본 탭을 기억한다. */
     var homeTab: Int
         get() = p.getInt("home_tab", 0)

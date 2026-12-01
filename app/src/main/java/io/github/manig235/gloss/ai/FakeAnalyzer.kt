@@ -41,6 +41,8 @@ class FakeAnalyzer(private val latencyMs: Long = 800) : Analyzer {
         antonyms = listOf("different"),
         exampleEn = "This is an example with $surface.",
         exampleKo = "$surface 예문입니다.",
+        // 길수록 어렵다고 친다(자동 추가 순서를 화면에서 확인할 수 있게).
+        level = when { surface.length >= 10 -> "C2"; surface.length >= 8 -> "C1"; else -> "B2" },
     )
 
     private companion object {

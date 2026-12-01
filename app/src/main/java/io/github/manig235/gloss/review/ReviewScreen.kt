@@ -83,6 +83,7 @@ import io.github.manig235.gloss.data.Card
 import io.github.manig235.gloss.review.AnswerCheck.Outcome
 import io.github.manig235.gloss.review.ReviewSession.Phase
 import com.wanted.android.designsystem.R as MR
+import kotlinx.coroutines.launch
 
 /**
  * 복습 퀴즈(말해보카식 빈칸, 직접 입력만). 기사 문장의 정답 자리를 글자 칸으로 비우고 문맥 뜻을 보여준다.
@@ -94,7 +95,22 @@ fun ReviewScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { session.load() }
     val c = DesignSystemTheme.colors
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    // "알아요": 단어장에서 빼고 다음 문제로. 잘못 눌렀으면 되돌린다.
+    val onKnown: () -> Unit = {
+        session.markKnown(scope)?.let { card ->
+            scope.launch {
+                val r = snackbar.showSnackbar(
+                    com.wanted.android.wanted.design.feedback.snackbar.WantedSnackbarVisuals(
+                        message = "‘${card.answer}’ — 아는 단어로 뺐어요", actionLabel = "되돌리기",
+                    ),
+                )
+                if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) session.undoKnown(card)
+            }
+        }
+    }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(c.backgroundNeutralPrimary)) {
         val phase = session.phase
         val inQuiz = phase is Phase.Asking || phase is Phase.Feedback
@@ -122,12 +138,18 @@ fun ReviewScreen(onBack: () -> Unit) {
             Phase.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { WantedCircularProgressIndicator() }
             is Phase.Empty -> EmptyState(phase, onBack)
             Phase.Asking, is Phase.Feedback -> session.current?.let { card ->
-                Quiz(session, card, phase as? Phase.Feedback, onSubmit = { giveUp -> session.submit(scope, giveUp) }, onNext = { session.next(scope) })
+                Quiz(session, card, phase as? Phase.Feedback, onSubmit = { giveUp -> session.submit(scope, giveUp) }, onNext = { session.next(scope) }, onKnown = onKnown)
             } ?: (phase as? Phase.Feedback)?.let {
                 // 마지막 문제의 피드백: current는 요약 준비 중 null일 수 있다.
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { WantedCircularProgressIndicator() }
             }
             is Phase.Summary -> Summary(phase, onBack)
+        }
+    }
+        // WantedSnackBar의 modifier는 스낵바 본체에만 붙으므로 위치는 바깥 Box로 잡는다.
+        // 다음 문제의 뜻·문장을 가리지 않게 입력칸·버튼 바로 위 빈 자리(키보드 위)에 띄운다.
+        Box(Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 140.dp)) {
+            com.wanted.android.wanted.design.feedback.snackbar.WantedSnackBar(snackbarHostState = snackbar)
         }
     }
 }
@@ -139,6 +161,7 @@ private fun Quiz(
     feedback: Phase.Feedback?,
     onSubmit: (giveUp: Boolean) -> Unit,
     onNext: () -> Unit,
+    onKnown: () -> Unit,
 ) {
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
@@ -176,6 +199,10 @@ private fun Quiz(
                             Text("${card.answer.first()}(으)로 시작해요", style = t.caption1Medium, color = c.foregroundNeutralTertiary)
                         }
                         Spacer(Modifier.weight(1f))
+                        WantedTextButton(
+                            text = "알아요", color = WantedTextButtonColor.ASSISTIVE,
+                            size = WantedTextButtonSize.SMALL, onClick = onKnown,
+                        )
                         WantedTextButton(
                             text = "모르겠어요", color = WantedTextButtonColor.ASSISTIVE,
                             size = WantedTextButtonSize.SMALL, onClick = { onSubmit(true) },
@@ -447,10 +474,11 @@ private fun EmptyState(e: Phase.Empty, onBack: () -> Unit) {
         val now = System.currentTimeMillis()
         Text(
             when {
-                !e.hasCards -> "기사를 읽다가 모르는 단어를 누르면 여기에서 그 문장으로 복습해요."
+                !e.hasCards -> "글을 읽으면 어려운 단어가 단어장에 모이고, 여기에서 그 문장으로 복습해요."
                 e.nextDue != null -> {
                     val day = when (DueFormat.calendarDaysBetween(now, e.nextDue)) { 0 -> "오늘"; 1 -> "내일"; else -> "그날" }
-                    "다음 복습은 ${DueFormat.absolute(e.nextDue, now)}이에요. $day 복습할 단어는 ${e.nextDueCount}개예요."
+                    val head = if (e.newWaiting > 0) "오늘 볼 새 단어는 다 봤어요. " else ""
+                    "${head}다음 복습은 ${DueFormat.absolute(e.nextDue, now)}이에요. $day 복습할 단어는 ${e.nextDueCount}개예요."
                 }
                 else -> "잊을 때쯤 다시 불러올게요."
             },
@@ -482,6 +510,10 @@ private fun Summary(s: Phase.Summary, onBack: () -> Unit) {
                 if (accuracy >= 80) "잘하고 있어요. 이 기세로 내일도 만나요." else "틀린 단어는 곧 다시 나와요.",
                 style = t.body1Regular, color = c.foregroundNeutralSecondary,
             )
+            if (s.known > 0) {
+                Spacer(Modifier.height(4.dp))
+                Text("아는 단어 ${s.known}개는 단어장에서 뺐어요. 다시 자동으로 넣지 않아요.", style = t.label1Regular, color = c.foregroundNeutralTertiary)
+            }
             Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Stat("복습한 단어", "${s.reviewed}개", Modifier.weight(1f))

@@ -10,9 +10,52 @@ class VocabStore(private val db: GlossDatabase) {
      */
     fun addFromTap(card: Card): Pair<Long, Boolean> {
         byLemma(card.info.lemma)?.let { return it.id to false }
-        val id = db.insert("cards", values(card))
+        val id = db.transaction {
+            // 직접 넣었으면 "아는 단어"에서 뺀다(마음이 바뀜).
+            db.delete("known_words", "lemma=?", card.info.lemma)
+            db.insert("cards", values(card))
+        }
         db.bumpCards()
         return id to true
+    }
+
+    /**
+     * 자동 추가: [card]를 자동 카드로 넣고 [unit](기사 하나·책의 장 하나)에서 고른 단어로 기록한다(한 트랜잭션).
+     * 이미 단어장에 있거나 "아는 단어"면 넣지 않는다. 넣었으면 true.
+     */
+    fun addAuto(card: Card, unit: String, now: Long = System.currentTimeMillis()): Boolean {
+        val lemma = card.info.lemma
+        val added = db.transaction {
+            if (byLemma(lemma) != null || isKnown(lemma)) return@transaction false
+            db.insert("cards", values(card.copy(auto = true)))
+            db.insert("auto_picks", mapOf("unit" to unit, "lemma" to lemma, "created_at" to now), replace = true)
+            true
+        }
+        if (added) db.bumpCards()
+        return added
+    }
+
+    /** [unit]에서 지금까지 자동으로 고른 단어(나중에 뺀 것도 남아 있다 — 단위당 개수 상한). */
+    fun autoPicked(unit: String): Set<String> =
+        db.query("SELECT lemma FROM auto_picks WHERE unit=?", unit) { it.str(0)!! }.toSet()
+
+    /** "아는 단어": 다시 자동으로 넣지 않을 단어. */
+    fun knownLemmas(): Set<String> = db.query("SELECT lemma FROM known_words") { it.str(0)!! }.toSet()
+
+    fun isKnown(lemma: String): Boolean = db.count("SELECT COUNT(*) FROM known_words WHERE lemma=?", lemma) > 0
+
+    /**
+     * "알아요"·"단어장에서 빼기": 카드를 지우고 다시 자동으로 넣지 않게 기억한다.
+     * 지운 카드를 돌려준다(되돌리기는 [addFromTap]으로 — 그때 "아는 단어"에서도 빠진다).
+     */
+    fun markKnown(lemma: String, now: Long = System.currentTimeMillis()): Card? {
+        val old = byLemma(lemma)
+        db.transaction {
+            db.delete("cards", "lemma=?", lemma)
+            db.insert("known_words", mapOf("lemma" to lemma, "created_at" to now), replace = true)
+        }
+        db.bumpCards()
+        return old
     }
 
     fun get(id: Long): Card? = query("SELECT * FROM cards WHERE id=?", id.toString()).firstOrNull()
@@ -24,11 +67,29 @@ class VocabStore(private val db: GlossDatabase) {
     fun lemmas(): Set<String> =
         db.query("SELECT lemma FROM cards") { it.str(0)!! }.toSet()
 
-    fun due(now: Long = System.currentTimeMillis(), limit: Int = 200): List<Card> =
-        query("SELECT * FROM cards WHERE due<=? ORDER BY due LIMIT ?", now, limit)
+    /**
+     * 지금 복습할 카드: 복습 중인 카드(복습 시각 순) 다음에 새 카드 [newLimit]개(직접 넣은 것 먼저, 최근 것 먼저).
+     * 새 카드의 하루 상한은 [io.github.manig235.gloss.review.ReviewRepo.newLimit]가 정한다.
+     */
+    fun due(now: Long = System.currentTimeMillis(), limit: Int = 200, newLimit: Int = Int.MAX_VALUE): List<Card> {
+        val learned = query("SELECT * FROM cards WHERE due<=? AND state<>0 ORDER BY due LIMIT ?", now, limit)
+        val n = minOf(newLimit, limit - learned.size)
+        if (n <= 0) return learned
+        return learned + query("SELECT * FROM cards WHERE due<=? AND state=0 ORDER BY auto, created_at DESC, id DESC LIMIT ?", now, n)
+    }
 
-    fun dueCount(now: Long = System.currentTimeMillis()): Int =
-        db.count("SELECT COUNT(*) FROM cards WHERE due<=?", now)
+    fun dueCount(now: Long = System.currentTimeMillis(), newLimit: Int = Int.MAX_VALUE): Int =
+        db.count("SELECT COUNT(*) FROM cards WHERE due<=? AND state<>0", now) +
+            minOf(newLimit, db.count("SELECT COUNT(*) FROM cards WHERE due<=? AND state=0", now))
+
+    /** 아직 한 번도 복습하지 않은 새 카드 중 지금 낼 수 있는 것의 수(상한과 상관없이). */
+    fun newDueCount(now: Long = System.currentTimeMillis()): Int =
+        db.count("SELECT COUNT(*) FROM cards WHERE due<=? AND state=0", now)
+
+    /** [since] 이후에 처음 복습한 카드 수(= 그때부터 새로 시작한 단어 수). */
+    fun startedSince(since: Long): Int = db.count(
+        "SELECT COUNT(*) FROM (SELECT MIN(reviewed_at) AS first FROM review_logs GROUP BY card_id) WHERE first>=?", since,
+    )
 
     /** FSRS 결과 반영 + 기록 추가를 한 트랜잭션으로. */
     fun applyReview(updated: Card, log: ReviewLog) {
@@ -72,7 +133,7 @@ class VocabStore(private val db: GlossDatabase) {
         return doomed.size
     }
 
-    /** 단어 팝업의 "아는 단어": 카드를 지운다. */
+    /** 카드를 지운다("아는 단어"로 기억하지 않음 — 그렇게 하려면 [markKnown]). */
     fun delete(id: Long) {
         db.delete("cards", "id=?", id)
         db.bumpCards()
@@ -95,6 +156,7 @@ class VocabStore(private val db: GlossDatabase) {
         put("source_kind", if (src == null) 0 else 1)
         put("source_book", src?.book); put("source_chapter", src?.chapter); put("source_paragraph", src?.paragraph)
         put("source_verse", src?.verse); put("source_label", src?.label)
+        put("auto", if (c.auto) 1 else 0)
     }
 
     private fun read(c: SqlRow) = Card(
@@ -110,5 +172,6 @@ class VocabStore(private val db: GlossDatabase) {
             label = c.str("source_label") ?: c.str("article_title").orEmpty(),
             verse = c.longOrNull("source_verse")?.toInt(),
         ) else null,
+        auto = c.int("auto") == 1,
     )
 }

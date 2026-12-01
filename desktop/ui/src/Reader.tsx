@@ -1,5 +1,5 @@
 import {Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent} from 'react';
-import {IconButton, Loading, SectionMessage, Button} from '@montage-ui/core';
+import {IconButton, Loading, SectionMessage, Button, TextButton} from '@montage-ui/core';
 import {IconArrowLeft} from '@montage-ui/icon';
 import {call, errorText, useBackendEvent, type AppState, type BibleNoteView, type ParagraphView, type PopupView, type ReaderView} from './api';
 import {WordPanel} from './WordPanel';
@@ -35,6 +35,8 @@ export function Reader({articleId, book, state, onBack, onLogin, onToc, onOpenBo
   const [popup, setPopup] = useState<PopupView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<{note: BibleNoteView; cite: string} | null>(null);
+  /** 어려운 단어 자동 추가 첫 안내(설치 후 한 번). */
+  const [tip, setTip] = useState(false);
   const [firstVisible, setFirstVisible] = useState<number | null>(null);
   const idRef = useRef<string | null>(null);
   const openKey = book ? `${book.slug}|${book.chapter ?? ''}|${book.paragraph ?? ''}` : `a${articleId}`;
@@ -56,6 +58,13 @@ export function Reader({articleId, book, state, onBack, onLogin, onToc, onOpenBo
   const uiCount = useRef(0);
   useBackendEvent('reader.ui', d => { if (d.id === idRef.current) { setNotFound(d.notFound); if (d.ui) { uiCount.current++; setView(d.ui); } } }, []);
   useBackendEvent('reader.popup', d => { if (d.id === idRef.current) { setPopup(d.popup); if (d.popup) setNote(null); } }, []);
+  // 읽은 문단의 어려운 단어가 단어장에 들어가면 본문에 밑줄로 보인다. 처음 한 번만 무슨 일인지 알려 준다.
+  useBackendEvent('reader.autoAdded', d => { if (d.id === idRef.current && d.firstTime) setTip(true); }, []);
+  useEffect(() => {
+    if (!tip) return;
+    const t = window.setTimeout(() => setTip(false), 10000);
+    return () => window.clearTimeout(t);
+  }, [tip]);
   // 책: "이 문단을 맨 위로"(모드 전환·장 이동·처음 열기). 문단이 목록에 들어오면 옮긴다.
   const pendingScroll = useRef<{ord: number; seq: number; after: number; at: number; applied?: string} | null>(null);
   const [scrollTick, setScrollTick] = useState(0);
@@ -195,6 +204,8 @@ export function Reader({articleId, book, state, onBack, onLogin, onToc, onOpenBo
           </>}
         </article>
       </div>
+      {tip && <p className="notice reader-tip" role="status">읽은 문단의 어려운 단어는 단어장에 저절로 들어가요(밑줄). 아는 단어는 눌러서 빼면 돼요.
+        <TextButton size="small" color="assistive" onClick={() => setTip(false)}>닫기</TextButton></p>}
       {popup && <WordPanel popup={popup} send={send} onLogin={onLogin}/>}
       {!popup && note && <NotePanel note={note.note} cite={note.cite} onClose={() => setNote(null)}
         onRef={ref => void call<{slug: string; chapter: number; paragraph: number | null}>('bible.locate', ref.verse === null ? {code: ref.code, chapter: ref.chapter} : {code: ref.code, chapter: ref.chapter, verse: ref.verse})

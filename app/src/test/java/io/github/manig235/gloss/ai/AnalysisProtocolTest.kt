@@ -124,6 +124,25 @@ class AnalysisProtocolTest {
         check(AnalysisProtocol.itemSchema())
     }
 
+    @Test fun paragraphItemsCarryCefrLevel() {
+        fun leveled(json: String, level: String) = json.dropLast(1) + ",\"level\":\"$level\"}"
+        val raw = answer(
+            leveled(item("ruled out", lemma = "rule out"), "b2"),
+            leveled(item("collateral damage"), "C1"),
+            leveled(item("ceasefire"), "X9"),
+        )
+        val words = AnalysisProtocol.parseParagraph(raw, text, spans) { false }.words.associate { it.info.lemma to it.info.level }
+        assertEquals("B2", words["rule out"])
+        assertEquals("C1", words["collateral damage"])
+        // 모르는 값은 버린다(자동 추가가 빈도로 추정).
+        assertTrue("ceasefire" in words)
+        assertNull(words["ceasefire"])
+        val enum = AnalysisProtocol.paragraphSchema().getJSONObject("properties").getJSONObject("items")
+            .getJSONObject("items").getJSONObject("properties").getJSONObject("level").getJSONArray("enum")
+        assertEquals(AnalysisProtocol.LEVELS, (0 until enum.length()).map { enum.getString(it) })
+        assertTrue(AnalysisProtocol.paragraphPrompt(listOf("A b."), emptyList(), 2000).contains("CEFR"))
+    }
+
     @Test fun promptListsSentencesAndCommonWords() {
         val p = AnalysisProtocol.paragraphPrompt(listOf("A b.", "C d."), listOf("officials", "said"), 2000)
         assertTrue(p.contains("[0] A b."))

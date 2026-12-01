@@ -86,6 +86,7 @@ abstract class GlossDatabase : SqlDb {
             v["antonyms"] = JSONArray(w.antonyms).toString()
             v["example_en"] = w.exampleEn
             v["example_ko"] = w.exampleKo
+            v["level"] = w.level
         }
 
         fun readWord(c: SqlRow) = WordInfo(
@@ -99,6 +100,7 @@ abstract class GlossDatabase : SqlDb {
             antonyms = jsonList(c.str("antonyms")),
             exampleEn = c.str("example_en"),
             exampleKo = c.str("example_ko"),
+            level = c.str("level"),
         )
 
         private fun jsonList(s: String?): List<String> {

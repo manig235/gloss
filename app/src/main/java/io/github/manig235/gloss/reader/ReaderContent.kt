@@ -37,6 +37,9 @@ class ContentSnapshot(
 /** 단어 카드에 남길 출처. 기사면 article*, 책이면 [source]도. */
 data class CardOrigin(val articleId: Long?, val title: String?, val url: String?, val source: CardSource? = null)
 
+/** 어려운 단어 자동 추가의 단위(기사 하나·책의 장 하나): 고른 단어를 세는 [key]와 단위의 문단 수 [size]. */
+data class PickUnit(val key: String, val size: Int)
+
 /**
  * 읽기 화면에 무엇을 보여 줄지(기사 하나 / 책의 보이는 조각들). [ReaderViewModel]은 이 계약만 보고 단어 팝업·저장을 한다.
  * 기사 = [ArticleContent], 책 = books.BookReaderContent.
@@ -69,4 +72,7 @@ interface ReaderContent {
 
     /** 이미 있는 카드가 이 문서에서 저장된 것인가(다른 문서에서 저장한 단어를 다시 누르면 "다시 만남"). */
     fun isSameOrigin(card: Card): Boolean
+
+    /** 이 문단이 속한 자동 추가 단위(vocab/AutoPick). null이면 이 문단에서는 자동으로 넣지 않는다. */
+    fun unitOf(row: ReaderRow): PickUnit? = null
 }

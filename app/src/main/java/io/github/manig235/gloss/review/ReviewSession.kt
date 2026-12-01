@@ -20,18 +20,19 @@ import kotlinx.coroutines.withContext
 /**
  * 복습 한 판의 상태(화면 회전 정도는 신경 쓰지 않는 단순 보관소). [ReviewScreen]이 remember로 들고 있는다.
  *
- * 큐: 지금 복습할 카드(`Graph.vocab.due()`). 답한 뒤 FSRS가 정한 다음 복습이 [LEARN_AHEAD_MS] 안이면
+ * 큐: 지금 복습할 카드([ReviewRepo.dueCards] — 새 카드는 하루 상한까지). 답한 뒤 FSRS가 정한 다음 복습이 [LEARN_AHEAD_MS] 안이면
  * (학습 단계 1분/10분, 재학습 10분) Anki의 "미리 학습"처럼 이번 판 끝에 다시 넣는다.
+ * "알아요"는 카드를 단어장에서 빼고 다시 자동으로 넣지 않는다([markKnown]).
  */
 class ReviewSession(private val clock: () -> Long = System::currentTimeMillis) {
 
     sealed interface Phase {
         data object Loading : Phase
-        /** 복습할 카드가 없음. hasCards=false면 단어장 자체가 비었다. */
-        data class Empty(val hasCards: Boolean, val nextDue: Long?, val nextDueCount: Int) : Phase
+        /** 복습할 카드가 없음. hasCards=false면 단어장 자체가 비었다. newWaiting = 오늘 상한을 넘어 내일로 미룬 새 단어 수. */
+        data class Empty(val hasCards: Boolean, val nextDue: Long?, val nextDueCount: Int, val newWaiting: Int = 0) : Phase
         data object Asking : Phase
         data class Feedback(val attempt: Attempt) : Phase
-        data class Summary(val reviewed: Int, val firstTryCorrect: Int, val attempts: List<Attempt>, val nextDue: Long?) : Phase
+        data class Summary(val reviewed: Int, val firstTryCorrect: Int, val attempts: List<Attempt>, val nextDue: Long?, val known: Int = 0) : Phase
     }
 
     data class Attempt(
@@ -104,6 +105,9 @@ class ReviewSession(private val clock: () -> Long = System::currentTimeMillis) {
         private set
     var done by mutableIntStateOf(0)
         private set
+    /** 이번 판에서 "알아요"로 뺀 카드 수. */
+    var knownCount by mutableIntStateOf(0)
+        private set
 
     private val queue = ArrayDeque<Card>()
     private val attempts = mutableListOf<Attempt>()
@@ -114,7 +118,7 @@ class ReviewSession(private val clock: () -> Long = System::currentTimeMillis) {
 
     suspend fun load() {
         val now = clock()
-        val cards = withContext(Dispatchers.IO) { Graph.vocab.due(now) }
+        val cards = withContext(Dispatchers.IO) { ReviewRepo.dueCards(now) }
         if (cards.isEmpty()) {
             phase = withContext(Dispatchers.IO) { emptyPhase(now) }
             return
@@ -123,13 +127,34 @@ class ReviewSession(private val clock: () -> Long = System::currentTimeMillis) {
         attempts.clear(); seen.clear()
         total = cards.size
         done = 0
+        knownCount = 0
         advance()
     }
 
     private fun emptyPhase(now: Long): Phase.Empty {
-        val next = ReviewRepo.nextDueAfter(now)
-        val count = if (next == null) 0 else ReviewRepo.dueBetween(now, ReviewRepo.startOfDay(next) + DAY)
-        return Phase.Empty(hasCards = Graph.vocab.count() > 0, nextDue = next, nextDueCount = count)
+        val next = ReviewRepo.nextReview(now)
+        return Phase.Empty(hasCards = Graph.vocab.count() > 0, nextDue = next.at, nextDueCount = next.count, newWaiting = next.newWaiting)
+    }
+
+    /**
+     * "알아요": 문제를 낸 카드를 단어장에서 빼고(다시 자동으로 넣지 않는다) 다음 문제로.
+     * 뺀 카드를 돌려준다(되돌리기는 [undoKnown]).
+     */
+    fun markKnown(scope: CoroutineScope): Card? {
+        val card = current ?: return null
+        if (phase != Phase.Asking) return null
+        writeScope.launch { Graph.vocab.markKnown(card.info.lemma) }
+        queue.removeAll { it.id == card.id }
+        knownCount++
+        done++
+        proceed(scope)
+        return card
+    }
+
+    /** "알아요" 되돌리기: 뺀 카드를 그 복습 상태 그대로 단어장에 다시 넣는다(이번 판에는 다시 내지 않는다). */
+    fun undoKnown(card: Card) {
+        knownCount = (knownCount - 1).coerceAtLeast(0)
+        writeScope.launch { Graph.vocab.addFromTap(card.copy(id = 0)) }
     }
 
     /** 힌트: 첫 글자 공개(입력칸이 비었으면 채워 준다). 맞혀도 HARD. */
@@ -171,16 +196,24 @@ class ReviewSession(private val clock: () -> Long = System::currentTimeMillis) {
     /** 피드백 → 다음 문제 또는 요약. */
     fun next(scope: CoroutineScope) {
         if (phase !is Phase.Feedback) return
+        proceed(scope)
+    }
+
+    /** 다음 문제, 없으면 요약. */
+    private fun proceed(scope: CoroutineScope) {
         if (queue.isEmpty()) {
             current = null
+            if (phase == Phase.Asking) phase = Phase.Loading
             val snapshot = attempts.toList()
+            val known = knownCount
             scope.launch {
-                val nextDue = withContext(Dispatchers.IO) { ReviewRepo.nextDueAfter(clock()) }
+                val nextDue = withContext(Dispatchers.IO) { ReviewRepo.nextReview(clock()).at }
                 phase = Phase.Summary(
                     reviewed = seen.size,
                     firstTryCorrect = snapshot.count { it.firstTry && it.verdict.isCorrect },
                     attempts = snapshot,
                     nextDue = nextDue,
+                    known = known,
                 )
             }
         } else {
@@ -205,6 +238,5 @@ class ReviewSession(private val clock: () -> Long = System::currentTimeMillis) {
         const val LEARN_AHEAD_MS = 20 * 60_000L
         @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
         private val writeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
-        private const val DAY = 86_400_000L
     }
 }

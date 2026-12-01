@@ -23,7 +23,7 @@ val shared = mapOf(
     "sources" to listOf("ArticleExtraction", "FaviconLinks", "RssFetcher", "SourceCatalog", "SourcesPlatform", "TextUtil", "TodayRepository"),
     "home" to listOf("HomeLogic"),
     "update" to listOf("UpdateLogic"),
-    "vocab" to listOf("CardForms", "VocabCsv", "VocabFile"),
+    "vocab" to listOf("AutoPick", "CardForms", "VocabCsv", "VocabFile"),
     // 책: 저장·모델·받기(EPUB)·읽기 내용. Compose 꾸밈은 안드로이드 BookDecorations.kt, 플랫폼 초기화는 BooksAndroid.kt.
     "books" to listOf("BookCatalog", "BookLibrary", "BookModels", "BookReaderContent", "BookSources", "BookStore", "BookText", "EpubParser", "ReadingProgress"),
     "books/bible" to listOf("Bible", "BibleNotes", "BibleText"),
@@ -35,7 +35,7 @@ val sharedTests = mapOf(
     "data" to listOf("DocKeyTest", "GlossSchemaTest"),
     "reader" to listOf("ReaderTextTest"),
     "review" to listOf("AnswerCheckTest", "DueFormatTest", "FsrsTest", "WordSlotsTest"),
-    "vocab" to listOf("VocabCsvTest", "VocabCsvGuardTest", "VocabFileTest"),
+    "vocab" to listOf("AutoPickTest", "VocabCsvTest", "VocabCsvGuardTest", "VocabFileTest"),
     "books" to listOf("BookTextTest", "EpubParserTest", "ReadingProgressTest"),
     "books/bible" to listOf("BibleNotesTest", "BibleTextTest"),
     "sources" to listOf("ExtractionTest", "RssFetcherTest", "TodayPickerTest"),

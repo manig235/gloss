@@ -6,7 +6,7 @@ package io.github.manig235.gloss.data
  * 새로 설치할 때도 v1을 만든 뒤 마이그레이션을 차례로 적용한다(새 설치와 업그레이드가 같은 스키마가 되게).
  */
 object GlossSchema {
-    const val VERSION = 3
+    const val VERSION = 4
 
     /** annotations와 cards가 공유하는 WordInfo 컬럼. */
     const val WORD_COLUMNS_DDL = """
@@ -236,6 +236,31 @@ object GlossSchema {
         "ALTER TABLE book_chapters ADD COLUMN read_at INTEGER",
     )
 
+    /**
+     * v3 → v4: 어려운 단어 자동 추가.
+     * - annotations·cards에 난이도(level, CEFR "A1"…"C2"; 옛 행은 NULL).
+     * - cards.auto: 앱이 자동으로 넣은 카드(1).
+     * - known_words: "알아요"·"단어장에서 빼기"로 뺀 단어 — 다시 자동으로 넣지 않는다("단어장에 추가"를 누르면 지운다).
+     * - auto_picks: 단위(기사 하나·책의 장 하나)마다 자동으로 고른 단어. 나중에 빼도 남겨 둬서 단위당 개수 상한을 지킨다.
+     */
+    val V3_TO_V4: List<String> = listOf(
+        "ALTER TABLE annotations ADD COLUMN level TEXT",
+        "ALTER TABLE cards ADD COLUMN level TEXT",
+        "ALTER TABLE cards ADD COLUMN auto INTEGER NOT NULL DEFAULT 0",
+        """
+        CREATE TABLE known_words (
+          lemma TEXT PRIMARY KEY,
+          created_at INTEGER NOT NULL
+        )""",
+        """
+        CREATE TABLE auto_picks (
+          unit TEXT NOT NULL,
+          lemma TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          PRIMARY KEY (unit, lemma)
+        )""",
+    )
+
     /** [from] 버전 DB를 [to]까지 올리는 SQL을 차례로 [exec]에 넘긴다. */
     fun migrate(from: Int, to: Int, exec: (String) -> Unit) {
         var v = from
@@ -243,6 +268,7 @@ object GlossSchema {
             when (v) {
                 1 -> V1_TO_V2.forEach(exec)
                 2 -> V2_TO_V3.forEach(exec)
+                3 -> V3_TO_V4.forEach(exec)
                 else -> error("알 수 없는 DB 버전 $v")
             }
             v++

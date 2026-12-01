@@ -13,7 +13,7 @@ export type AppState = {
   codex: {available: boolean; phase: string; detail: string | null};
   analyzer: 'codex' | 'offline';
   auth: AuthState;
-  settings: {model: string | null; homeTab: number; onboardingDone: boolean; skipTopN: number; showBibleNotes: boolean};
+  settings: {model: string | null; homeTab: number; onboardingDone: boolean; skipTopN: number; showBibleNotes: boolean; autoAdd: boolean; newPerDay: number};
   counts: {due: number; vocab: number};
 };
 
@@ -67,16 +67,20 @@ export type CardView = {
   id: number; answer: string; lemma: string; isPhrase: boolean; meaningKo: string; pos: string | null; ipa: string | null;
   synonyms: string[]; antonyms: string[]; sentence: string; answerStart: number; answerEnd: number; form: string | null;
   source: string | null; url: string | null; book: {slug: string; chapter: number; paragraph: number; verse: number | null} | null; createdAt: number; due: number; dueText: string; isDue: boolean; state: string; reps: number;
+  /** 읽은 문단에서 앱이 자동으로 넣은 단어. */
+  auto: boolean;
 };
 
 export type ReviewQuestion = {id: number; before: string; after: string; meaning: string; pos: string | null; form: string | null; source: string | null; targets: string[]; lengths: number[]; first: string};
 export type ReviewState = {
   phase: 'idle' | 'empty' | 'asking' | 'feedback' | 'summary';
   total: number; done: number; hintUsed: boolean;
-  empty?: {hasCards: boolean; nextDue: number | null; nextDueText: string | null; nextDueCount: number};
+  empty?: {hasCards: boolean; nextDue: number | null; nextDueText: string | null; nextDueCount: number; newWaiting: number};
   card?: ReviewQuestion;
   result?: {typed: string; answer: string; outcome: 'CORRECT' | 'TYPO' | 'WRONG'; rating: string; correct: boolean; nextDueText: string};
-  summary?: {reviewed: number; firstTryCorrect: number; nextDueText: string | null; attempts: {answer: string; meaning: string; typed: string; outcome: string; rating: string}[]};
+  summary?: {reviewed: number; firstTryCorrect: number; known: number; nextDueText: string | null; attempts: {answer: string; meaning: string; typed: string; outcome: string; rating: string}[]};
+  /** "알아요"로 방금 뺀 단어(되돌리기 안내용). */
+  knownLemma?: string;
 };
 
 type Bridge = {

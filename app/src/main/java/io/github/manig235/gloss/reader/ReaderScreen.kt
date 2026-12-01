@@ -146,6 +146,13 @@ internal fun ReaderFrame(
                     )
                     if (r == SnackbarResult.ActionPerformed) e.card?.let(vm::undoRemove)
                 }
+                // 자동 추가는 밑줄로만 보이고, 처음 한 번만 무슨 일인지 알려 준다.
+                is ReaderEvent.AutoAdded -> if (e.firstTime) {
+                    snackbar.showSnackbar(
+                        // 스낵바는 한 줄이라 짧게. 빼는 법은 밑줄 단어를 누르면 팝업에 보인다.
+                        WantedSnackbarVisuals(message = "밑줄 친 어려운 단어를 단어장에 넣었어요"),
+                    )
+                }
             }
         }
     }
@@ -335,7 +342,7 @@ private fun ArticleHeader(data: ReaderUi, modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.lineNeutralSecondary))
         Spacer(Modifier.height(10.dp))
         Text(
-            "단어를 누르면 뜻이 나오고 단어장에 저장돼요. 길게 눌러 끌면 숙어를 고를 수 있어요.",
+            "어려운 단어는 읽는 대로 단어장에 들어가요(밑줄). 누르면 뜻이 나오고, 길게 눌러 끌면 숙어를 고를 수 있어요.",
             style = typo.caption1Regular,
             color = colors.foregroundNeutralQuaternary,
         )

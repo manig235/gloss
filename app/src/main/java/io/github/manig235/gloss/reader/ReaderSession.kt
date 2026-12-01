@@ -2,6 +2,7 @@ package io.github.manig235.gloss.reader
 
 import io.github.manig235.gloss.Graph
 import io.github.manig235.gloss.ai.AnalyzerException
+import io.github.manig235.gloss.ai.WordFrequency
 import io.github.manig235.gloss.data.AnalysisState
 import io.github.manig235.gloss.data.Annotation
 import io.github.manig235.gloss.data.Article
@@ -9,12 +10,17 @@ import io.github.manig235.gloss.data.Card
 import io.github.manig235.gloss.data.DocKey
 import io.github.manig235.gloss.data.Sentence
 import io.github.manig235.gloss.data.WordInfo
+import io.github.manig235.gloss.dict.Stopwords
 import io.github.manig235.gloss.review.Reencounter
+import io.github.manig235.gloss.vocab.AutoPick
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -117,6 +123,8 @@ data class ExplainState(val text: String? = null, val loading: Boolean = false, 
 
 sealed interface ReaderEvent {
     data class Removed(val lemma: String, val card: Card?) : ReaderEvent
+    /** 읽은 문단의 어려운 단어를 단어장에 자동으로 넣었다. [firstTime]이면 처음이라 안내를 보인다(설치 후 한 번). */
+    data class AutoAdded(val lemmas: List<String>, val firstTime: Boolean) : ReaderEvent
 }
 
 /**
@@ -166,6 +174,20 @@ class ReaderSession(val content: ReaderContent, private val scope: CoroutineScop
 
     private val reloadLock = kotlinx.coroutines.sync.Mutex()
 
+    // 어려운 단어 자동 추가(vocab/AutoPick). 아래 값은 scope 스레드에서만 만진다.
+    /** 읽은 문단(ord) → 그 문단의 단위. 스크롤이 멈춘 채 [AutoPick.dwellMs] 넘게 보인 문단. */
+    private val readUnits = HashMap<Int, PickUnit>()
+    /** 단위 키 → 이 화면에서 자동으로 넣은 수. */
+    private val pickedHere = HashMap<String, Int>()
+    private var dwellJob: Job? = null
+    private var harvesting = false
+    private var harvestAgain = false
+    /** 마지막으로 고를 때의 (읽은 문단 수, 그중 분석이 끝난 문단 수). 바뀌었을 때만 다시 고른다. */
+    private var harvestSig = -1L
+    /** 자동으로 넣은 단어 중 발음·예문을 아직 못 채운 것. */
+    private val prefetch = ArrayDeque<AutoAdd>()
+    private var prefetchJob: Job? = null
+
     // init은 모든 속성 선언 뒤에 둔다: PC는 이 생성자를 디스패처 밖 스레드에서 부르므로, 여기서 띄운 코루틴이
     // 생성자가 끝나기 전에 돌 수 있다. init 뒤에 선언한 속성은 그때 아직 null이다
     // (reloadLock이 그랬다 → 읽기 화면이 가끔 빈 채로 멈춤, CI BooksFlowTest 시간 초과).
@@ -174,7 +196,10 @@ class ReaderSession(val content: ReaderContent, private val scope: CoroutineScop
         scope.launch {
             combine(content.changes, Graph.db.cardsVersion) { a, c -> a to c }
                 .conflate()
-                .collect { withContext(Dispatchers.IO) { reload() } }
+                .collect {
+                    withContext(Dispatchers.IO) { reload() }
+                    harvest() // 읽은 문단의 분석이 막 끝났을 수 있다
+                }
         }
     }
 
@@ -269,6 +294,19 @@ class ReaderSession(val content: ReaderContent, private val scope: CoroutineScop
         val visible = list.subList(from, to + 1).mapNotNull { rows[it.index] }
         val next = list.subList((to + 1).coerceAtMost(list.size), (to + 1 + after).coerceAtMost(list.size)).mapNotNull { rows[it.index] }
         content.onSettled(visible, next)
+        // 자동 추가: 스크롤이 멈춘 채 잠시 머문 문단만 "읽음"으로 센다(빨리 지나친 문단·잠깐 연 글은 넣지 않는다).
+        val shown = visible.filter { !it.heading && it.text.isNotBlank() }
+        dwellJob?.cancel()
+        if (shown.isNotEmpty() && Graph.settings.autoAdd) dwellJob = scope.launch {
+            delay(AutoPick.dwellMs)
+            var changed = false
+            for (r in shown) {
+                if (r.ord in readUnits) continue
+                readUnits[r.ord] = content.unitOf(r) ?: continue
+                changed = true
+            }
+            if (changed) harvest()
+        }
     }
 
     fun retryParagraph(index: Int) {
@@ -360,15 +398,140 @@ class ReaderSession(val content: ReaderContent, private val scope: CoroutineScop
         // 사전 뜻으로 저장한 경우 팝업의 info가 비어 있으니 들고 있는 카드의 표제어를 쓴다.
         val lemma = p.pendingCard?.info?.lemma ?: p.info?.lemma ?: return
         scope.launch {
-            val old = withContext(Dispatchers.IO) {
-                vocab.byLemma(lemma)?.also { vocab.deleteByLemma(lemma) }
-            }
+            // 뺀 단어는 "아는 단어"로 기억해 다시 자동으로 넣지 않는다(다시 "단어장에 추가"를 누르면 풀린다).
+            val old = withContext(Dispatchers.IO) { vocab.markKnown(lemma) }
             updateWord(p.key) { it.copy(save = SaveStatus.NotSaved, pendingCard = it.pendingCard ?: old?.copy(id = 0)) }
         }
     }
 
     fun undoRemove(card: Card) {
         scope.launch(Dispatchers.IO) { vocab.addFromTap(card.copy(id = 0)) }
+    }
+
+    // ── 어려운 단어 자동 추가 ────────────────────────────────────
+
+    /** 단위 하나에서 이번에 고를 재료: 읽은 문단 수와 그 문단들의 해설(분석이 끝난 문단만). */
+    private class UnitWork(val unit: PickUnit) {
+        var read = 0
+        val candidates = ArrayList<AutoPick.Candidate>()
+    }
+
+    /** 자동으로 넣은 단어 하나(발음·예문 채우기용). */
+    private class AutoAdd(val ord: Int, val span: Span, val info: WordInfo, val sentence: String)
+
+    /** 읽은 문단의 어려운 단어를 단위마다 정해진 수까지 단어장에 넣는다(scope 스레드). */
+    private fun harvest() {
+        if (readUnits.isEmpty() || !Graph.settings.autoAdd) return
+        if (harvesting) { harvestAgain = true; return }
+        val rowsNow = rows
+        val annsNow = annotations
+        val groups = LinkedHashMap<String, UnitWork>()
+        var analyzed = 0
+        for ((ord, unit) in readUnits) {
+            val g = groups.getOrPut(unit.key) { UnitWork(unit) }
+            g.read++
+            val row = rowsNow[ord] ?: continue
+            if (row.state != AnalysisState.DONE) continue
+            analyzed++
+            annsNow[ord]?.forEach { a -> g.candidates += AutoPick.Candidate(ord, a.start, a.end, a.info) }
+        }
+        val sig = (readUnits.size.toLong() shl 32) or analyzed.toLong()
+        if (sig == harvestSig) return
+        harvestSig = sig
+        val here = HashMap(pickedHere)
+        harvesting = true
+        scope.launch {
+            try {
+                val added = withContext(Dispatchers.IO) { pickAndAdd(groups.values, here) }
+                if (added.isNotEmpty()) {
+                    for ((key, _) in added) pickedHere[key] = (pickedHere[key] ?: 0) + 1
+                    val first = !Graph.settings.autoAddTipShown
+                    if (first) Graph.settings.autoAddTipShown = true
+                    _events.tryEmit(ReaderEvent.AutoAdded(added.map { it.second.info.lemma }, first))
+                    for ((_, a) in added) if (!a.info.hasDetails) prefetch.addLast(a)
+                    prefetchDetails()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                harvestSig = -1L // 다음 스크롤·분석 때 다시 고른다
+            } finally {
+                harvesting = false
+                if (harvestAgain && scope.isActive) { harvestAgain = false; harvest() }
+            }
+        }
+    }
+
+    /** (IO) 단위마다 남은 수만큼 어려운 순으로 골라 넣는다. 넣은 것(단위 키, 단어)을 돌려준다. */
+    private fun pickAndAdd(groups: Collection<UnitWork>, here: Map<String, Int>): List<Pair<String, AutoAdd>> {
+        val skipTopN = Graph.settings.skipTopN
+        val taken = HashSet<String>()
+        vocab.lemmas().mapTo(taken) { it.lowercase() }
+        vocab.knownLemmas().mapTo(taken) { it.lowercase() }
+        val out = ArrayList<Pair<String, AutoAdd>>()
+        for (g in groups) {
+            if (g.candidates.isEmpty()) continue
+            val picked = vocab.autoPicked(g.unit.key)
+            val budget = minOf(
+                AutoPick.allowed(g.unit.size, g.read) - (here[g.unit.key] ?: 0),
+                AutoPick.cap(g.unit.size) - picked.size,
+            )
+            if (budget <= 0) continue
+            val exclude = taken + picked.map { it.lowercase() }
+            for (c in AutoPick.choose(g.candidates, budget, exclude, skipTopN, WordFrequency::rank, Stopwords::contains)) {
+                val (card, sentence) = autoCard(c) ?: continue
+                if (vocab.addAuto(card, g.unit.key)) {
+                    taken += c.info.lemma.lowercase()
+                    out += g.unit.key to AutoAdd(c.ord, Span(c.start, c.end), card.info, sentence)
+                }
+            }
+        }
+        return out
+    }
+
+    /** 자동 카드: 그 단어가 든 문장과 함께("단어장에 추가"와 같은 모양). 문장 원문도 돌려준다(발음·예문 요청용). */
+    private fun autoCard(c: AutoPick.Candidate): Pair<Card, String>? {
+        val row = rows[c.ord] ?: return null
+        val text = row.text
+        if (c.start < 0 || c.end > text.length || c.start >= c.end) return null
+        val span = Span(c.start, c.end)
+        val sentence = sentenceFor(c.ord, span).span
+        val origin = content.origin(row, c.start)
+        val (sentText, aStart, aEnd) = ReaderText.cardSpan(text, sentence.start, sentence.end, span.start, span.end)
+        val card = Card(
+            info = c.info.copy(surface = text.substring(span.start, span.end)),
+            sentence = sentText, answerStart = aStart, answerEnd = aEnd,
+            articleId = origin.articleId, articleTitle = origin.title, articleUrl = origin.url,
+            source = origin.source, auto = true,
+        )
+        return card to text.substring(sentence.start.coerceAtLeast(0), sentence.end.coerceAtMost(text.length))
+    }
+
+    /** 자동으로 넣은 단어의 발음·유의어·예문을 하나씩 채운다(팝업과 같은 작업을 같이 쓴다 — 누르면 기다렸다 받는다). */
+    private fun prefetchDetails() {
+        if (prefetchJob?.isActive == true) return
+        prefetchJob = scope.launch {
+            while (true) {
+                val a = prefetch.removeFirstOrNull() ?: break
+                val k = a.ord to a.span
+                val row = rows[a.ord] ?: continue
+                val job = detailJobs[k]?.takeIf { it.isActive } ?: scope.async(Dispatchers.IO) {
+                    val full = Graph.analyzer.details(a.info, a.sentence)
+                    store.updateAnnotationInfo(row.doc, row.local, a.span.start, a.span.end, full)
+                    vocab.updateDetails(full.lemma, full)
+                    full
+                }.also { detailJobs[k] = it }
+                try {
+                    job.await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    detailJobs.remove(k)
+                    // 로그인이 풀렸으면 남은 것도 못 한다 — 누를 때 다시 받는다.
+                    if ((e as? AnalyzerException)?.needsLogin == true) prefetch.clear()
+                }
+            }
+        }
     }
 
     // ── 내부 ──────────────────────────────────────────────────

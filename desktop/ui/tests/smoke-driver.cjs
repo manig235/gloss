@@ -222,6 +222,8 @@ module.exports = ({app, window, browser}) => {
       await shot('onboarding-login');
       await click('button', '나중에 할게요');
       await waitFor(`!!document.querySelector('.home')`, '홈');
+      // 어려운 단어 자동 추가는 아래 "직접 추가" 흐름(단어장 1개)이 끝난 뒤 따로 켜서 본다.
+      await js(`window.gloss.call('settings.set', {settings: {autoAdd: false}})`);
       // 오늘의 기사: 네트워크가 되면 실제 RSS, 아니면 "가져오지 못했어요".
       await waitFor(`!!document.querySelector('.featured-card:not(.skeleton), .empty-card')`, '오늘의 기사', 60000);
       await sleep(1500);
@@ -337,11 +339,29 @@ module.exports = ({app, window, browser}) => {
       await waitFor(`!!document.querySelector('.verdict.good')`, '정답 판정');
       await shot('review-feedback');
 
+      // 어려운 단어 자동 추가: 켜고 샘플 기사를 잠시 읽으면(문단이 4초 넘게 보임) 단어장에 저절로 들어가고, 처음 한 번 안내가 뜬다.
+      await js(`window.gloss.call('settings.set', {settings: {autoAdd: true}})`);
+      await click('.nav-item', '홈');
+      await click('.article-row', 'As Seas Rise'); // 한 번 연 샘플 기사는 제목으로 목록에 있다
+      await waitFor(`document.querySelectorAll('.reader-paragraph').length >= 6`, '본문(자동 추가)');
+      await waitFor(`!!document.querySelector('.reader-tip')`, '자동 추가 안내', 20000);
+      await shot('reader-auto-added');
+      await click('.nav-item', '단어장');
+      await waitFor(`document.querySelectorAll('.vocab-row').length >= 2`, '단어장(직접 + 자동)');
+      await shot('vocab-auto-added');
+
       await books();
 
       await click('.nav-item', '설정');
       await waitFor(`!!document.querySelector('.settings')`, '설정');
       await shot('settings');
+      // 설정: 단어장(어려운 단어 자동 추가·하루 새 단어). 화면에서 10개로 바꾸면 저장된다.
+      const vocabSection = `[...document.querySelectorAll('.settings-section')].find(s => s.querySelector('h2')?.textContent === '단어장')`;
+      await waitFor(`!!${vocabSection}`, '단어장 설정');
+      await js(`${vocabSection}.scrollIntoView({block: 'center'})`);
+      await js(`[...${vocabSection}.querySelectorAll('button, [role=radio], [role=tab]')].find(b => b.textContent.trim() === '10개').click()`);
+      await waitFor(`window.gloss.call('app.state').then(s => s.settings.newPerDay === 10)`, '하루 새 단어 저장');
+      await shot('settings-vocab');
       // 설정: 매체별 주제 덮어쓰기(BBC만 따로).
       const bbcRow = `[...document.querySelectorAll('.override-row')].find(r => r.textContent.includes('BBC'))`;
       await waitFor(`document.querySelectorAll('.override-row').length === 3`, '매체별 주제');

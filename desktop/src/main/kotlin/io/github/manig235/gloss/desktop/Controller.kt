@@ -14,6 +14,7 @@ import io.github.manig235.gloss.sources.SourceCatalog
 import io.github.manig235.gloss.vocab.VocabCsv
 import io.github.manig235.gloss.vocab.VocabFile
 import io.github.manig235.gloss.vocab.formLabel
+import io.github.manig235.gloss.review.ReviewRepo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -109,7 +110,8 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
         "reader.open" -> JSONObject().put("id", readers.openArticle(c.getLong("articleId")))
         "reader.close" -> { readers.close(c.getString("readerId")); null }
         "vocab.list" -> vocabList()
-        "vocab.delete" -> { Graph.vocab.delete(c.getLong("cardId")); null }
+        // 지운 단어는 "아는 단어"로 기억해 다시 자동으로 넣지 않는다(안드로이드 단어장과 같다).
+        "vocab.delete" -> { Graph.vocab.get(c.getLong("cardId"))?.let { Graph.vocab.markKnown(it.info.lemma) }; null }
         "vocab.csv" -> JSONObject().put("name", VocabCsv.fileName()).put("text", VocabCsv.toString(Graph.vocab.all()))
         "vocab.export" -> JSONObject().put("name", VocabFile.fileName()).put("text", VocabFile.encode(Graph.vocab.all(), app = "gloss-desktop"))
         "vocab.import" -> importVocab(c.getString("text"))
@@ -118,6 +120,8 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
         "review.hint" -> review.hint()
         "review.submit" -> review.submit(c.optString("typed"), c.optBoolean("giveUp"))
         "review.next" -> review.next()
+        "review.known" -> review.known()
+        "review.undoKnown" -> review.undoKnown()
         in DesktopArticles.ACTIONS -> articles.dispatch(action, c)
         else -> when {
             action.startsWith("reader.") -> readers.command(action, c)
@@ -142,8 +146,9 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
                 is DesktopAuth.State.Error -> JSONObject().put("state", "error").put("message", a.message)
             })
             .put("settings", JSONObject().put("model", settings.model ?: JSONObject.NULL).put("homeTab", settings.homeTab)
-                .put("onboardingDone", settings.onboardingDone).put("skipTopN", settings.skipTopN).put("showBibleNotes", settings.showBibleNotes))
-            .put("counts", JSONObject().put("due", Graph.vocab.dueCount()).put("vocab", Graph.vocab.count()))
+                .put("onboardingDone", settings.onboardingDone).put("skipTopN", settings.skipTopN).put("showBibleNotes", settings.showBibleNotes)
+                .put("autoAdd", settings.autoAdd).put("newPerDay", settings.newPerDay))
+            .put("counts", JSONObject().put("due", ReviewRepo.dueCount()).put("vocab", Graph.vocab.count()))
     }
 
     private suspend fun models(): JSONArray {
@@ -157,10 +162,12 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
         if (s.has("homeTab")) settings.homeTab = s.getInt("homeTab").coerceIn(0, 1)
         if (s.has("onboardingDone")) settings.onboardingDone = s.getBoolean("onboardingDone")
         if (s.has("showBibleNotes")) settings.showBibleNotes = s.getBoolean("showBibleNotes")
+        if (s.has("autoAdd")) settings.autoAdd = s.getBoolean("autoAdd")
+        if (s.has("newPerDay")) settings.newPerDay = s.getInt("newPerDay").coerceIn(0, 500)
     }
 
     private fun home(): JSONObject = JSONObject()
-        .put("due", Graph.vocab.dueCount()).put("vocab", Graph.vocab.count())
+        .put("due", ReviewRepo.dueCount()).put("vocab", Graph.vocab.count())
         .put("articles", JSONArray(Graph.articles.recent(20).map(::articleJson)))
 
     private fun articleJson(a: Article): JSONObject {
@@ -208,7 +215,7 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
         .put("source", c.sourceLabel ?: JSONObject.NULL).put("url", c.articleUrl ?: JSONObject.NULL)
         .put("book", DesktopBooks.cardSource(c) ?: JSONObject.NULL)
         .put("createdAt", c.createdAt).put("due", c.due).put("dueText", DueFormat.relative(c.due, now)).put("isDue", c.due <= now)
-        .put("state", c.state.name).put("reps", c.reps)
+        .put("state", c.state.name).put("reps", c.reps).put("auto", c.auto)
 
     private fun importVocab(text: String): JSONObject {
         require(text.length <= 50_000_000) { "파일이 너무 커요" }

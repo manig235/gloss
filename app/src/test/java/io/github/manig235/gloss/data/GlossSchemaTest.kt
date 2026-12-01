@@ -91,9 +91,26 @@ class GlossSchemaTest {
         assertEquals(1L, long("SELECT COUNT(*) FROM book_chapters WHERE ready=1 AND read_at IS NULL"))
     }
 
+    @Test fun v3ToV4_addsLevelAutoAndKnownWords_keepsCards() {
+        seedV1()
+        GlossSchema.migrate(1, 3, ::exec)
+        GlossSchema.migrate(3, 4, ::exec)
+        assert("level" in columns("annotations"))
+        assert("level" in columns("cards") && "auto" in columns("cards"))
+        // 원래 카드는 손으로 넣은 카드(auto=0), 난이도 없음.
+        assertEquals(0L, long("SELECT auto FROM cards WHERE lemma='world'"))
+        assertEquals(null, str("SELECT level FROM cards WHERE lemma='world'"))
+        exec("INSERT INTO known_words (lemma, created_at) VALUES ('world', 1)")
+        exec("INSERT INTO auto_picks (unit, lemma, created_at) VALUES ('article:5', 'world', 1)")
+        // 같은 단위·단어는 한 줄만.
+        exec("INSERT OR REPLACE INTO auto_picks (unit, lemma, created_at) VALUES ('article:5', 'world', 2)")
+        assertEquals(1L, long("SELECT COUNT(*) FROM auto_picks WHERE unit='article:5'"))
+        assertEquals(1L, long("SELECT COUNT(*) FROM known_words"))
+    }
+
     @Test fun freshInstallMatchesMigratedSchema() {
         GlossSchema.create(::exec)
-        val fresh = listOf("sentences", "annotations", "cards", "taps", "books", "book_chapters", "book_segments", "book_paragraphs").associateWith(::columns)
+        val fresh = listOf("sentences", "annotations", "cards", "taps", "books", "book_chapters", "book_segments", "book_paragraphs", "known_words", "auto_picks").associateWith(::columns)
         db.close(); open()
         seedV1(); GlossSchema.migrate(1, GlossSchema.VERSION, ::exec)
         val migrated = fresh.keys.associateWith(::columns)

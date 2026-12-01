@@ -159,6 +159,9 @@ code{font-size:.92em;background:var(--surface);padding:1px 5px;border-radius:5px
 .slot:focus{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 18%,transparent)}
 .question-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .question-actions.end{justify-content:flex-end}
+.known-notice{display:flex;align-items:center;justify-content:space-between;gap:12px}
+/* 자동 추가 첫 안내: 읽던 자리에서 보이게 읽기 화면 아래에 띄운다. */
+.reader-tip{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:min(560px,calc(100% - 48px));z-index:5;margin:0;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--bg);color:var(--fg);border:1px solid var(--line);box-shadow:var(--semantic-elevation-shadow-normal-large)}
 .question-source{font-size:12px;color:var(--fg3)}
 .verdict{display:flex;flex-direction:column;gap:4px;border-radius:14px;padding:14px 16px;font-size:14px}
 .verdict strong{font-size:18px}

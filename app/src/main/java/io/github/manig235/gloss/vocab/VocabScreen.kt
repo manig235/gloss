@@ -156,8 +156,9 @@ fun VocabScreen(
                     val id = selected.id
                     selectedId = null
                     scope.launch {
-                        withContext(Dispatchers.IO) { Graph.vocab.delete(id) }
-                        toast.showToast(scope, "'${selected.info.lemma}'을(를) 지웠어요", WantedToastVariant.Normal)
+                        // 지운 단어는 "아는 단어"로 기억해 다시 자동으로 넣지 않는다.
+                        withContext(Dispatchers.IO) { Graph.vocab.markKnown(selected.info.lemma) }
+                        toast.showToast(scope, "‘${selected.info.lemma}’ — 단어장에서 뺐어요", WantedToastVariant.Normal)
                     }
                 },
             )
@@ -206,7 +207,8 @@ private fun VocabList(
             .filter { q.isEmpty() || it.matches(q) }
             .let { list -> if (sort == Sort.DUE) list.sortedBy { it.due } else list.sortedByDescending { it.createdAt } }
     }
-    val dueNow = remember(cards) { cards?.count { it.due <= now } ?: 0 }
+    // 새 단어는 하루 상한만큼씩 나오므로 "지금 복습"에는 이미 배우기 시작한 카드만 센다.
+    val dueNow = remember(cards) { cards?.count { it.due <= now && it.state != io.github.manig235.gloss.data.CardState.NEW } ?: 0 }
 
     Column(modifier.fillMaxSize()) {
         WantedSearchField(
@@ -243,7 +245,7 @@ private fun VocabList(
         }
         when {
             cards == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { WantedCircularProgressIndicator() }
-            cards.isEmpty() -> EmptyList("아직 모은 단어가 없어요", "글을 읽다가 모르는 단어를 누르고 '단어장에 추가'를 누르면 여기에 모여요.")
+            cards.isEmpty() -> EmptyList("아직 모은 단어가 없어요", "글을 읽으면 어려운 단어가 여기에 저절로 모여요. 모르는 단어를 눌러 직접 넣을 수도 있어요.")
             shown.isEmpty() -> EmptyList("'$query' 검색 결과가 없어요", "철자를 확인하거나 한국어 뜻으로 찾아보세요.")
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(shown, key = { it.id }) { card -> VocabRow(card, now, onClick = { onOpen(card) }) }
@@ -285,7 +287,10 @@ private fun VocabRow(card: Card, now: Long, onClick: () -> Unit) {
 
 @Composable
 private fun DueBadge(card: Card, now: Long) {
-    if (card.due <= now) {
+    if (card.state == io.github.manig235.gloss.data.CardState.NEW) {
+        // 새 단어는 하루 상한(설정)만큼씩 복습에 나온다.
+        WantedContentBadge(text = "새 단어", size = ContentBadgeSize.Small, type = ContentBadgeType.Outlined, color = ContentBadgeColor.Accent)
+    } else if (card.due <= now) {
         WantedContentBadge(text = "지금 복습", size = ContentBadgeSize.Small, type = ContentBadgeType.Solid, color = ContentBadgeColor.Accent)
     } else {
         WantedContentBadge(text = DueFormat.relative(card.due, now), size = ContentBadgeSize.Small, type = ContentBadgeType.Outlined, color = ContentBadgeColor.Neutral)

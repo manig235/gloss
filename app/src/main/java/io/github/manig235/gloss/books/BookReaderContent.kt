@@ -8,6 +8,7 @@ import io.github.manig235.gloss.data.DocKey
 import io.github.manig235.gloss.data.DocKind
 import io.github.manig235.gloss.reader.CardOrigin
 import io.github.manig235.gloss.reader.ContentSnapshot
+import io.github.manig235.gloss.reader.PickUnit
 import io.github.manig235.gloss.reader.ReaderContent
 import io.github.manig235.gloss.reader.ReaderHead
 import io.github.manig235.gloss.reader.ReaderRow
@@ -369,6 +370,12 @@ class BookReaderContent(
     }
 
     override fun isSameOrigin(card: Card): Boolean = card.source?.book == slug
+
+    /** 자동 추가 단위 = 장 하나(어느 모드로 읽든 같다). */
+    override fun unitOf(row: ReaderRow): PickUnit? {
+        val ch = synchronized(lock) { chapters.lastOrNull { it.firstOrd <= row.ord } } ?: return null
+        return ch.paragraphCount.takeIf { it > 0 }?.let { PickUnit("book:$slug:${ch.index}", it) }
+    }
 
     fun close() {
         AnalysisQueue.release(owner)

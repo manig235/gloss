@@ -43,7 +43,11 @@ internal object AnalysisProtocol {
         appendLine("- phrase: true for multi-word expressions.")
         appendLine("- meaningKo: the meaning in THIS sentence as a short Korean gloss (e.g. \"완화하다\", \"부수적 피해\").")
         appendLine("- pos: one of n., v., adj., adv., prep., conj., phrase, idiom.")
+        appendLine("- level: CEFR level of this word or expression in this sense (A1, A2, B1, B2, C1 or C2).")
     }
+
+    /** 난이도 값(CEFR). 자동 추가가 어려운 단어부터 고를 때 쓴다. */
+    val LEVELS = listOf("A1", "A2", "B1", "B2", "C1", "C2")
 
     private fun str() = JSONObject().put("type", "string")
     private fun nullableStr() = JSONObject().put("type", JSONArray().put("string").put("null"))
@@ -88,12 +92,23 @@ internal object AnalysisProtocol {
         "exampleKo" to nullableStr(),
     ))
 
+    /** 미리 분석의 단어·숙어 하나: 뜻만 + 난이도. */
+    fun paragraphItemSchema(): JSONObject = obj(linkedMapOf(
+        "text" to str(),
+        "occurrence" to JSONObject().put("type", "integer"),
+        "lemma" to str(),
+        "phrase" to JSONObject().put("type", "boolean"),
+        "meaningKo" to str(),
+        "pos" to nullableStr(),
+        "level" to JSONObject().put("type", "string").put("enum", JSONArray(LEVELS)),
+    ))
+
     fun paragraphSchema(): JSONObject = obj(linkedMapOf(
         "sentences" to JSONObject().put("type", "array").put("items", obj(linkedMapOf(
             "i" to JSONObject().put("type", "integer"),
             "ko" to str(),
         ))),
-        "items" to JSONObject().put("type", "array").put("items", briefItemSchema()),
+        "items" to JSONObject().put("type", "array").put("items", paragraphItemSchema()),
     ))
 
     /**
@@ -225,6 +240,7 @@ internal object AnalysisProtocol {
             antonyms = list(o, "antonyms"),
             exampleEn = text(o, "exampleEn") ?: text(o, "example"),
             exampleKo = text(o, "exampleKo"),
+            level = text(o, "level")?.uppercase()?.takeIf { it in LEVELS },
         )
     }
 
