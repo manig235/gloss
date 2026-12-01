@@ -41,7 +41,7 @@ internal object HomeLogic {
 
     /** 복습 카드 문구. 대략 단어당 15초로 걸리는 시간을 덧붙인다. */
     fun reviewSubtitle(due: Int): String {
-        if (due <= 0) return "기사를 읽다가 단어를 누르면 여기에 쌓여요"
+        if (due <= 0) return "읽다가 단어장에 추가한 단어가 여기에 쌓여요"
         val minutes = ((due * 15) + 59) / 60
         return "${minutes}분이면 끝나요"
     }

@@ -228,7 +228,7 @@ private fun WelcomeStep(onStart: () -> Unit) {
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             FeatureRow(GlossIcons.document, "오늘의 기사", "고른 매체·주제에서 매일 한 편을 골라 드려요")
-            FeatureRow(GlossIcons.sparkle, "눌러서 뜻 보기", "문맥에 맞는 뜻이 뜨고 단어장에 자동으로 쌓여요")
+            FeatureRow(GlossIcons.sparkle, "눌러서 뜻 보기", "문맥에 맞는 뜻을 보고, 모르는 단어는 단어장에 추가해요")
             FeatureRow(GlossIcons.history, "그 문장으로 복습", "잊을 때쯤, 처음 만난 기사 문장으로 다시 물어봐요")
         }
     }
@@ -274,7 +274,7 @@ private fun DemoCard() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 GlossIcon(GlossIcons.circleCheckFill, c.foregroundPositivePrimary, size = 14.dp)
                 Spacer(Modifier.width(4.dp))
-                Text("단어장에 저장됨", style = t.caption2Medium, color = c.foregroundNeutralSecondary)
+                Text("단어장에 추가됨", style = t.caption2Medium, color = c.foregroundNeutralSecondary)
             }
         }
     }

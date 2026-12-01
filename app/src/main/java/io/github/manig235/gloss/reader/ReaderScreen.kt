@@ -62,7 +62,7 @@ import io.github.manig235.gloss.data.AnalysisState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
-/** 읽기 화면. 단어를 누르면 아래 팝업으로 뜻을 보여 주고 단어장에 자동 저장한다. */
+/** 읽기 화면. 단어를 누르면 아래 팝업으로 뜻을 보여 준다. 단어장 저장은 팝업의 "단어장에 추가" 버튼으로. */
 @Composable
 fun ReaderScreen(articleId: Long, onBack: () -> Unit) {
     val vm: ReaderViewModel = viewModel(key = "reader-$articleId") { ReaderViewModel(articleId) }

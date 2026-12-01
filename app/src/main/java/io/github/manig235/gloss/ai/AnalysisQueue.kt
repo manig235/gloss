@@ -235,7 +235,8 @@ object AnalysisQueue {
             )
             Outcome.DONE
         } catch (e: CancellationException) {
-            store.setParagraphState(doc, index, AnalysisState.PENDING)
+            // 앱(또는 테스트)이 DB를 닫으며 취소했으면 되돌릴 곳이 없다 — 다음에 열 때 RUNNING을 PENDING으로 돌린다.
+            runCatching { store.setParagraphState(doc, index, AnalysisState.PENDING) }
             throw e
         } catch (e: AnalyzerException) {
             if (e.needsLogin) {

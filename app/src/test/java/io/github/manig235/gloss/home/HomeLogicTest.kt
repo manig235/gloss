@@ -37,7 +37,7 @@ class HomeLogicTest {
     @Test fun reviewSubtitle() {
         assertEquals("1분이면 끝나요", HomeLogic.reviewSubtitle(1))
         assertEquals("3분이면 끝나요", HomeLogic.reviewSubtitle(12))
-        assertEquals("기사를 읽다가 단어를 누르면 여기에 쌓여요", HomeLogic.reviewSubtitle(0))
+        assertEquals("읽다가 단어장에 추가한 단어가 여기에 쌓여요", HomeLogic.reviewSubtitle(0))
     }
 
     @Test fun extractUrl() {

@@ -164,6 +164,11 @@ class ReaderSession(val content: ReaderContent, private val scope: CoroutineScop
 
     private val detailJobs = HashMap<Pair<Int, Span>, Deferred<WordInfo>>()
 
+    private val reloadLock = kotlinx.coroutines.sync.Mutex()
+
+    // init은 모든 속성 선언 뒤에 둔다: PC는 이 생성자를 디스패처 밖 스레드에서 부르므로, 여기서 띄운 코루틴이
+    // 생성자가 끝나기 전에 돌 수 있다. init 뒤에 선언한 속성은 그때 아직 null이다
+    // (reloadLock이 그랬다 → 읽기 화면이 가끔 빈 채로 멈춤, CI BooksFlowTest 시간 초과).
     init {
         scope.launch(Dispatchers.IO) { content.onOpen() }
         scope.launch {
@@ -172,8 +177,6 @@ class ReaderSession(val content: ReaderContent, private val scope: CoroutineScop
                 .collect { withContext(Dispatchers.IO) { reload() } }
         }
     }
-
-    private val reloadLock = kotlinx.coroutines.sync.Mutex()
 
     private suspend fun reload() = reloadLock.withLock { reloadLocked() }
 
