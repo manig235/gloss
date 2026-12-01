@@ -22,8 +22,8 @@ data class ReaderRow(
     val extra: String? = null,
 )
 
-/** 머리글(제목·매체/저자·날짜 등 한 줄). */
-data class ReaderHead(val title: String, val sourceName: String, val meta: String?)
+/** 머리글(제목·매체/저자·날짜 등 한 줄). [autoAdd] = 이 글에서 어려운 단어 자동 추가가 도는가(안내 문구용). */
+data class ReaderHead(val title: String, val sourceName: String, val meta: String?, val autoAdd: Boolean = true)
 
 /** 한 번 읽은 결과. [extra]는 문서 종류별 덧붙임(기사: Article, 책: BookUi). */
 class ContentSnapshot(

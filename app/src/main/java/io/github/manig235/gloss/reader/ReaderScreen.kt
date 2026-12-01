@@ -342,7 +342,8 @@ private fun ArticleHeader(data: ReaderUi, modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.lineNeutralSecondary))
         Spacer(Modifier.height(10.dp))
         Text(
-            "어려운 단어는 읽는 대로 단어장에 들어가요(밑줄). 누르면 뜻이 나오고, 길게 눌러 끌면 숙어를 고를 수 있어요.",
+            if (data.head.autoAdd) "어려운 단어는 읽는 대로 단어장에 들어가요(밑줄). 누르면 뜻이 나오고, 길게 눌러 끌면 숙어를 고를 수 있어요."
+            else "단어를 누르면 뜻이 나오고 단어장에 넣을 수 있어요. 길게 눌러 끌면 숙어를 고를 수 있어요.",
             style = typo.caption1Regular,
             color = colors.foregroundNeutralQuaternary,
         )

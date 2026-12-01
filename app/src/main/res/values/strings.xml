@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 다른 앱 글 선택 메뉴에 보일 이름(reader/TextReaderActivity). -->
+    <string name="process_text_label">Gloss로 분석</string>
+</resources>

@@ -377,7 +377,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.todaySection(
 private fun topicName(id: String?): String? = SourceCatalog.topics.firstOrNull { it.id == id }?.nameKo
 
 private fun sourceName(id: String, url: String? = null): String =
-    SourceCatalog.byId(id)?.name?.removePrefix("The ") ?: url?.let { HomeLogic.hostOf(it) } ?: id
+    if (id == io.github.manig235.gloss.sources.TextDoc.SOURCE_ID) io.github.manig235.gloss.sources.TextDoc.DISPLAY_NAME
+    else SourceCatalog.byId(id)?.name?.removePrefix("The ") ?: url?.let { HomeLogic.hostOf(it) } ?: id
 
 @Composable
 private fun FeaturedCard(item: FeedItem, modifier: Modifier, onClick: () -> Unit) {
@@ -491,7 +492,8 @@ private fun RecentRow(a: Article, onClick: () -> Unit) {
             .padding(horizontal = ScreenPadding, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SourceBadge(a.sourceId, 32.dp, fallbackName = HomeLogic.hostOf(a.url))
+        // 다른 앱에서 보낸 글(sources/TextDoc)은 내부 주소라 "글" 글자 타일.
+        SourceBadge(a.sourceId, 32.dp, fallbackName = if (a.sourceId == io.github.manig235.gloss.sources.TextDoc.SOURCE_ID) "글" else HomeLogic.hostOf(a.url))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(a.title, style = t.body1Medium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold), color = c.foregroundNeutralPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)

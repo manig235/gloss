@@ -28,17 +28,22 @@ import io.github.manig235.gloss.reader.ReaderScreen
 import io.github.manig235.gloss.review.ReviewScreen
 import io.github.manig235.gloss.settings.SettingsScreen
 import io.github.manig235.gloss.sources.ArticleLoadScreen
+import io.github.manig235.gloss.sources.TextDoc
 import io.github.manig235.gloss.vocab.VocabScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
     /** "공유 → Gloss"로 받은 URL. NavHost가 준비되면 소비한다. */
     private val sharedUrl = mutableStateOf<String?>(null)
+    /** 주소 없이 공유로 받은 글. 글 문서(sources/TextDoc)로 저장해 읽기 화면으로 연다. */
+    private val sharedText = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        sharedUrl.value = extractUrl(intent)
+        receive(intent)
         // 광고 빌드만: 동의 확인 → 광고 SDK 시작(광고 없는 기본 빌드는 아무것도 하지 않는다).
         Ads.start(this)
         setContent {
@@ -52,19 +57,29 @@ class MainActivity : ComponentActivity() {
                         sharedUrl.value = null
                     }
                 }
+                val text = sharedText.value
+                LaunchedEffect(text) {
+                    if (text != null && Graph.settings.onboardingDone) {
+                        sharedText.value = null
+                        val id = withContext(Dispatchers.IO) { runCatching { TextDoc.save(text) }.getOrNull() }
+                        if (id != null) nav.navigate(Routes.reader(id))
+                    }
+                }
             }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        extractUrl(intent)?.let { sharedUrl.value = it }
+        receive(intent)
     }
 
-    private fun extractUrl(intent: Intent?): String? {
-        if (intent?.action != Intent.ACTION_SEND) return null
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return null
-        return URL.find(text)?.value
+    /** 공유로 받은 글: 주소가 있으면 그 기사를 가져오고, 없으면 글 자체를 읽기 화면으로. */
+    private fun receive(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return
+        val url = URL.find(text)?.value
+        if (url != null) sharedUrl.value = url else if (text.isNotBlank()) sharedText.value = text
     }
 
     private companion object {

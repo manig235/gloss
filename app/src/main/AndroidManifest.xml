@@ -23,9 +23,22 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Chrome 등에서 "공유 → Gloss"로 기사 URL을 받는다. -->
+            <!-- Chrome 등에서 "공유 → Gloss"로 기사 URL을 받는다(주소 없는 글은 글 문서로 연다). -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- 아무 앱에서 글을 고르면 선택 메뉴에 "Gloss로 분석"(ACTION_PROCESS_TEXT). 그 앱 위에 읽기 화면을 띄운다. -->
+        <activity
+            android:name=".reader.TextReaderActivity"
+            android:exported="true"
+            android:label="@string/process_text_label"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>

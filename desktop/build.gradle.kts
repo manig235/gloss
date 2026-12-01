@@ -20,7 +20,7 @@ val shared = mapOf(
     "reader" to listOf("ArticleContent", "ReaderContent", "ReaderSession", "ReaderText"),
     "review" to listOf("AnswerCheck", "DueFormat", "Fsrs", "Reencounter", "ReviewRepo", "WordSlots"),
     "settings" to listOf("GlossSettings"),
-    "sources" to listOf("ArticleExtraction", "FaviconLinks", "RssFetcher", "SourceCatalog", "SourcesPlatform", "TextUtil", "TodayRepository"),
+    "sources" to listOf("ArticleExtraction", "FaviconLinks", "RssFetcher", "SourceCatalog", "SourcesPlatform", "TextDoc", "TextUtil", "TodayRepository"),
     "home" to listOf("HomeLogic"),
     "update" to listOf("UpdateLogic"),
     "vocab" to listOf("AutoPick", "CardForms", "VocabCsv", "VocabFile"),
@@ -38,7 +38,7 @@ val sharedTests = mapOf(
     "vocab" to listOf("AutoPickTest", "VocabCsvTest", "VocabCsvGuardTest", "VocabFileTest"),
     "books" to listOf("BookTextTest", "EpubParserTest", "ReadingProgressTest"),
     "books/bible" to listOf("BibleNotesTest", "BibleTextTest"),
-    "sources" to listOf("ExtractionTest", "RssFetcherTest", "TodayPickerTest"),
+    "sources" to listOf("ExtractionTest", "RssFetcherTest", "TextDocTest", "TodayPickerTest"),
     "home" to listOf("HomeLogicTest"),
 )
 
