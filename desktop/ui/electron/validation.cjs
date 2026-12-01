@@ -12,7 +12,7 @@ const ACTIONS = new Set([
   'sources.state', 'sources.set', 'sources.favicon', 'today',
 ]);
 // 셸(main)만 보내는 요청: 파일 내용이 오가거나 기사 담당의 브라우저 창이 쓴다.
-const SHELL_ONLY = new Set(['vocab.csv', 'vocab.export', 'vocab.import', 'articles.add', 'articles.resolve', 'articles.script', 'articles.extracted']);
+const SHELL_ONLY = new Set(['vocab.csv', 'vocab.export', 'vocab.import', 'articles.add', 'articles.resolve', 'articles.script', 'articles.extracted', 'articles.text']);
 
 const int = v => Number.isSafeInteger(v) && v >= 0;
 const READER_ID = /^[0-9a-f-]{36}$/;
@@ -88,4 +88,39 @@ function isExternalLink(value) {
   try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; }
 }
 
-module.exports = {validCall, validArticleControl, isAuthLink, isExternalLink, ACTIONS, SHELL_ONLY};
+/**
+ * gloss:// 링크(브라우저 확장·다른 앱에서 보냄). 아무 웹페이지나 열 수 있는 주소라 여기서는 모양만 보고,
+ * 셸은 받은 내용을 화면에 보여 준 뒤 사용자가 눌러야 진행한다.
+ * - gloss://text?t=<글>[&cut=1] → {kind: 'text', text, cut}: 줄바꿈·탭 말고 제어문자는 빼고 2만 자까지, 글자가 없으면 버린다.
+ *   cut = 보낸 쪽(브라우저 확장)이 링크 길이 때문에 앞부분만 보냈다.
+ * - gloss://open?url=<기사 주소> → {kind: 'open', url}: http/https만, 계정 정보 없는 주소.
+ * 그 밖은 null.
+ */
+const MAX_LINK = 100000;
+const MAX_TEXT = 20000;
+function parseGlossLink(value) {
+  if (typeof value !== 'string' || value.length > MAX_LINK || !/^gloss:/i.test(value)) return null;
+  let link; try { link = new URL(value); } catch { return null; }
+  if (link.protocol !== 'gloss:') return null;
+  const kind = (link.hostname || link.pathname.replace(/^\/+/, '')).replace(/\/+$/, '').toLowerCase();
+  if (kind === 'text') {
+    const text = cleanSentText(link.searchParams.get('t') ?? link.searchParams.get('text') ?? '');
+    return text ? {kind: 'text', text, cut: link.searchParams.get('cut') === '1'} : null;
+  }
+  if (kind === 'open') {
+    const target = link.searchParams.get('url') ?? '';
+    if (!target || target.length > 4000) return null;
+    try {
+      const url = new URL(target);
+      if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) return {kind: 'open', url: url.href};
+    } catch {}
+  }
+  return null;
+}
+
+function cleanSentText(raw) {
+  const text = raw.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFEFF]/g, '').slice(0, MAX_TEXT).trim();
+  return /\p{L}/u.test(text) ? text : '';
+}
+
+module.exports = {validCall, validArticleControl, isAuthLink, isExternalLink, parseGlossLink, ACTIONS, SHELL_ONLY};

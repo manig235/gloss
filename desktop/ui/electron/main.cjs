@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {StringDecoder} = require('node:string_decoder');
-const {validCall, validArticleControl, isAuthLink, isExternalLink} = require('./validation.cjs');
+const {validCall, validArticleControl, isAuthLink, isExternalLink, parseGlossLink} = require('./validation.cjs');
 const {appHome, dataHome, startBackend} = require('./backend.cjs');
 const {createUpdater} = require('./updates.cjs');
 const {createArticleBrowser} = require('./browser.cjs');
@@ -19,6 +19,8 @@ const entry = path.resolve(__dirname, '../dist/index.html');
 const allowedURL = pathToFileURL(entry).href;
 let main = null, backend = null, quitting = false, shellError = null, nextId = 1;
 const pending = new Map();
+/** 다른 곳(gloss:// 링크)에서 받아 사용자 확인을 기다리는 글·기사 주소. 바로 분석하지 않는다. */
+let inbound = null;
 
 const updater = createUpdater({
   file: path.join(data, 'updates.json'), current: app.getVersion(), arch: app.runningUnderARM64Translation ? 'arm64' : process.arch,
@@ -26,7 +28,7 @@ const updater = createUpdater({
   onChange: () => publishShell(),
 });
 
-function shellState() { return {error: shellError, version: app.getVersion(), update: updater.snapshot()}; }
+function shellState() { return {error: shellError, version: app.getVersion(), update: updater.snapshot(), inbound}; }
 function publishShell() { if (main && !main.isDestroyed()) main.webContents.send('shell', shellState()); }
 function publishEvent(name, value) { if (main && !main.isDestroyed()) main.webContents.send('event', {name, data: value}); }
 const trusted = event => event.sender === main?.webContents && event.senderFrame === event.sender.mainFrame && event.senderFrame.url.split('?')[0] === allowedURL;
@@ -86,6 +88,18 @@ function createWindow() {
   main.loadFile(entry);
 }
 
+/** 실행 인자·두 번째 실행·Mac open-url로 온 gloss:// 링크. 확인 창을 띄우려고 셸 상태에 올려 두고 창을 앞으로. */
+function receiveLinks(args) {
+  for (const arg of args) {
+    const link = parseGlossLink(arg);
+    if (!link) continue;
+    inbound = link;
+    publishShell();
+    if (main && !main.isDestroyed()) { if (main.isMinimized()) main.restore(); main.show(); main.focus(); }
+    return;
+  }
+}
+
 async function saveText(defaultPath, text, filters) {
   const result = await dialog.showSaveDialog(main, {defaultPath, filters});
   if (result.canceled || !result.filePath) return null;
@@ -114,15 +128,31 @@ ipcMain.handle('control', async (event, action, value) => {
       return request('vocab.import', {text: fs.readFileSync(r.filePaths[0], 'utf8')});
     }
     case 'openExternal': if (isExternalLink(value)) return shell.openExternal(value); throw Error('Denied');
+    // 보낸 글·기사 링크 확인 창: accept면 글은 글 문서로 저장해 id를, 기사는 주소를 돌려준다(화면이 앱 안 브라우저로 연다).
+    case 'inbound': {
+      const link = inbound;
+      inbound = null;
+      publishShell();
+      if (value !== 'accept' || !link) return null;
+      if (link.kind === 'text') return request('articles.text', {text: link.text});
+      return {url: link.url};
+    }
     case 'checkUpdate': { const s = await updater.check(true); return {text: s.error || s.available?.text || '새 버전이 없어요.'}; }
     case 'downloadUpdate': { const u = updater.snapshot().available; if (u) return shell.openExternal(u.url); return null; }
     default: throw Error('Denied');
   }
 });
 
+// gloss:// 링크(브라우저 확장 "Gloss로 분석"). Windows는 배포본이 처음 켜질 때 사용자 레지스트리에(설치 프로그램도 등록),
+// Mac은 Info.plist(package_mac.py)로 등록된다. Mac은 링크가 open-url로 온다(앱이 꺼져 있었어도) — ready 전에 붙인다.
+if (app.isPackaged && process.platform === 'win32') app.setAsDefaultProtocolClient('gloss');
+app.on('open-url', (event, url) => { event.preventDefault(); receiveLinks([url]); });
+
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (main) { if (main.isMinimized()) main.restore(); main.show(); main.focus(); } });
+  // Windows: 앱이 켜져 있으면 새 실행의 인자로 링크가 온다.
+  app.on('second-instance', (_, argv) => { if (main) { if (main.isMinimized()) main.restore(); main.show(); main.focus(); } receiveLinks(argv); });
+  receiveLinks(process.argv.slice(1));
   app.whenReady().then(() => {
     // 앱 화면은 동봉한 파일만 읽는다(네트워크 차단). 로그인은 기본 브라우저, 업데이트 확인은 별도 세션.
     const s = session.defaultSession;
@@ -132,7 +162,7 @@ else {
     launchBackend();
     createWindow();
     // 개발용 자동 점검(tests/smoke.cjs): 배포본에서는 쓰지 않는다.
-    if (!app.isPackaged && process.env.GLOSS_SMOKE_SCRIPT) require(path.resolve(process.env.GLOSS_SMOKE_SCRIPT))({app, window: () => main, request, browser: articleBrowser});
+    if (!app.isPackaged && process.env.GLOSS_SMOKE_SCRIPT) require(path.resolve(process.env.GLOSS_SMOKE_SCRIPT))({app, window: () => main, request, browser: articleBrowser, receiveLinks});
     if (!process.env.GLOSS_NO_UPDATE_CHECK) { void updater.check(); setInterval(() => void updater.check(), 60 * 60 * 1000).unref(); }
   }).catch(() => { dialog.showErrorBox('Gloss', '앱을 실행하지 못했어요. 압축을 모두 푼 뒤 다시 실행해 주세요.'); app.quit(); });
 }

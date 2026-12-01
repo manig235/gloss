@@ -53,6 +53,20 @@ export function useFavicon(sourceId: string): string | null {
   return data;
 }
 
+/** 다른 곳(gloss://open)에서 받아 사용자가 "열기"를 누른 기사 주소. 홈의 기사 영역이 받아서 연다(진행 화면도 거기에). */
+let queuedOpen: string | null = null;
+const queueListeners = new Set<() => void>();
+export function queueArticleOpen(url: string) { queuedOpen = url; queueListeners.forEach(f => f()); }
+export function useQueuedArticleOpen(handler: (url: string) => void) {
+  useEffect(() => {
+    const take = () => { const url = queuedOpen; queuedOpen = null; if (url) handler(url); };
+    take();
+    queueListeners.add(take);
+    return () => { queueListeners.delete(take); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+}
+
 /** 기사 주소(붙여 넣은 글)를 앱 안 브라우저로 열어 본문을 가져온다. 저장되면 기사 id, 닫으면 null. */
 export const openArticleUrl = (text: string) => control<{articleId: number} | null>('openArticle', text);
 /** 매체 홈을 앱 안 브라우저로 연다(직접 골라 읽기). */

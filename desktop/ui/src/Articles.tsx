@@ -4,7 +4,7 @@ import {IconChevronRight, IconRefresh, IconLink} from '@montage-ui/icon';
 import {call, errorText} from './api';
 import type {Route} from './App';
 import {
-  browserAct, looksLikeUrl, openArticleUrl, openSourceHome, relativeTime, useBrowserState,
+  browserAct, looksLikeUrl, openArticleUrl, openSourceHome, relativeTime, useBrowserState, useQueuedArticleOpen,
   type FeedItemView, type SourcesState, type TodayResult,
 } from './articlesApi';
 import {SourceIcon} from './SourcePicker';
@@ -48,6 +48,8 @@ export function TodayArticles({go}: {go: (r: Route) => void}) {
       if (r) go({name: 'reader', articleId: r.articleId});
     } catch (e) { setError(errorText(e)); }
   }
+  // 브라우저 확장 "이 기사 Gloss로 열기"(gloss://open)를 확인한 주소: 붙여 넣은 링크와 같은 길로 연다.
+  useQueuedArticleOpen(url => void open(() => openArticleUrl(url)));
 
   const picks = today.data?.picks;
   const empty = today.status === 'ready' && today.data?.hasSources && (!picks || (!picks.featured && picks.others.length === 0));

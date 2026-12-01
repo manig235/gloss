@@ -1,7 +1,7 @@
 // 셸 경계 검사: 렌더러 요청 허용 목록·값 모양, 로그인 주소 제한, 업데이트 자산 고르기.
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {validCall, isAuthLink, isExternalLink} = require('../electron/validation.cjs');
+const {validCall, isAuthLink, isExternalLink, parseGlossLink} = require('../electron/validation.cjs');
 const {pick, channel, newer} = require('../electron/updates.cjs');
 
 test('허용한 요청만', () => {
@@ -72,4 +72,21 @@ test('책 요청: slug·권 코드·모드 모양', () => {
   assert.ok(validCall('bible.locate', {code: 'PSA', chapter: 23, verse: 1}));
   assert.ok(validCall('settings.set', {settings: {showBibleNotes: false}}));
   assert.ok(!validCall('settings.set', {settings: {showBibleNotes: 'no'}}));
+});
+
+test('gloss:// 링크: 보낸 글·기사 주소만, 모양 검사', () => {
+  const text = 'Officials ruled out a ceasefire.\n\nThe strikes caused collateral damage.';
+  assert.deepStrictEqual(parseGlossLink('gloss://text?t=' + encodeURIComponent(text)), {kind: 'text', text, cut: false});
+  assert.strictEqual(parseGlossLink('gloss://text?t=Hi+there&cut=1').cut, true);
+  // 제어문자는 빼고(줄바꿈은 남김), 2만 자까지.
+  assert.deepStrictEqual(parseGlossLink('gloss://text?t=' + encodeURIComponent('A\u0007B\r\nC')), {kind: 'text', text: 'AB\nC', cut: false});
+  assert.strictEqual(parseGlossLink('gloss://text?t=' + encodeURIComponent('x'.repeat(30000))).text.length, 20000);
+  assert.strictEqual(parseGlossLink('gloss://text?t=' + encodeURIComponent(' 123 !! ')), null, '글자가 없다');
+  assert.deepStrictEqual(parseGlossLink('gloss://open?url=' + encodeURIComponent('https://www.nytimes.com/2026/12/01/a.html')), {kind: 'open', url: 'https://www.nytimes.com/2026/12/01/a.html'});
+  for (const bad of ['javascript:alert(1)', 'file:///etc/passwd', 'https://user:pw@evil.example/', 'not a url']) {
+    assert.strictEqual(parseGlossLink('gloss://open?url=' + encodeURIComponent(bad)), null, bad);
+  }
+  for (const bad of ['gloss://evil?t=hi', 'https://example.com', 'gloss://text', '--flag', null, 'gloss://text?t=' + 'a'.repeat(100001)]) {
+    assert.strictEqual(parseGlossLink(bad), null, String(bad).slice(0, 40));
+  }
 });

@@ -160,6 +160,9 @@ code{font-size:.92em;background:var(--surface);padding:1px 5px;border-radius:5px
 .question-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .question-actions.end{justify-content:flex-end}
 .known-notice{display:flex;align-items:center;justify-content:space-between;gap:12px}
+/* 다른 곳에서 보낸 글 확인 창 */
+.inbound-preview{max-height:260px;overflow:auto;white-space:pre-wrap;font-family:var(--reading-font,Georgia,serif);font-size:15px;line-height:1.6;color:var(--fg);background:var(--surface);border-radius:12px;padding:12px 14px}
+.inbound-url{word-break:break-all;font-size:14px;color:var(--fg2);background:var(--surface);border-radius:12px;padding:12px 14px;margin:12px 0 0}
 /* 자동 추가 첫 안내: 읽던 자리에서 보이게 읽기 화면 아래에 띄운다. */
 .reader-tip{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:min(560px,calc(100% - 48px));z-index:5;margin:0;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--bg);color:var(--fg);border:1px solid var(--line);box-shadow:var(--semantic-elevation-shadow-normal-large)}
 .question-source{font-size:12px;color:var(--fg3)}

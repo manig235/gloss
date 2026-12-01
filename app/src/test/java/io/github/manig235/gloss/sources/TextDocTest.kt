@@ -10,7 +10,7 @@ import org.junit.Test
 class TextDocTest {
 
     @Test fun cleanDropsControlCharsAndCapsLength() {
-        assertEquals("Hello\nworld", TextDoc.clean("﻿ Hello\r\nworld\u0007 "))
+        assertEquals("Hello\nworld", TextDoc.clean("\uFEFF Hello\r\nworld\u0007 "))
         assertEquals("a b", TextDoc.clean("a\tb"))
         assertNull(TextDoc.clean(null))
         assertNull(TextDoc.clean("  \n 123 !! "))  // 글자가 없다

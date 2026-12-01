@@ -200,7 +200,7 @@ export function Reader({articleId, book, state, onBack, onLogin, onToc, onOpenBo
               </Fragment>;
             })}
             {bookUi && <BookFooter ui={bookUi} empty={!view.paragraphs.length} onChapter={i => send('books.chapter', {index: i})}/>}
-            {view.article && <p className="reader-source-link"><button className="link" onClick={() => void window.gloss?.control('openExternal', view.article!.url)}>원문 보기</button></p>}
+            {view.article?.url && <p className="reader-source-link"><button className="link" onClick={() => void window.gloss?.control('openExternal', view.article!.url)}>원문 보기</button></p>}
           </>}
         </article>
       </div>

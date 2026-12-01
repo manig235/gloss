@@ -10,7 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "start": "electron .",
     "dev": "node scripts/dev.cjs",
-    "test": "node --test tests/wordSlots.test.mjs tests/bookText.test.mjs tests/shell.test.cjs tests/articles.test.cjs",
+    "test": "node --test tests/wordSlots.test.mjs tests/bookText.test.mjs tests/shell.test.cjs tests/articles.test.cjs ../../browser-extension/link.test.mjs",
     "smoke": "node tests/smoke.cjs"
   },
   "dependencies": {

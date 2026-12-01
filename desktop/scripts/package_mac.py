@@ -192,6 +192,8 @@ def assemble(arch: str, cache: Path, work: Path) -> tuple[Path, str]:
         "CFBundleShortVersionString": ver, "CFBundleVersion": ver,
         "LSMinimumSystemVersion": MIN_MACOS, "LSApplicationCategoryType": "public.app-category.education",
         "NSHumanReadableCopyright": "Gloss",
+        # gloss:// 링크(브라우저 확장 "Gloss로 분석"·"Gloss로 열기"). 앱은 open-url로 받아 확인 창을 띄운다.
+        "CFBundleURLTypes": [{"CFBundleURLName": f"{BUNDLE_ID}.link", "CFBundleURLSchemes": ["gloss"]}],
     })
     # Helper 앱(Electron Helper*.app)은 이름을 그대로 둔다: Electron이 "Electron Helper"로 찾는다(이름을 바꾸면 실행 파일·plist를 모두 맞춰야 함).
     for helper in (contents / "Frameworks").glob("Electron Helper*.app"):

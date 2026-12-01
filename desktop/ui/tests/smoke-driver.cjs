@@ -32,7 +32,7 @@ function fakeSite() {
   return new Promise(r => server.listen(0, '127.0.0.1', () => r(server)));
 }
 
-module.exports = ({app, window, browser}) => {
+module.exports = ({app, window, browser, receiveLinks}) => {
   const shots = process.env.GLOSS_SHOTS;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const w = () => window();
@@ -297,6 +297,17 @@ module.exports = ({app, window, browser}) => {
       await typeInto('.url-form input', `${base}/news/2026/11/30/council-buses`);
       await click('.url-form button', '열기');
       await waitFor(`document.querySelector('.reader-title')?.textContent.includes('Council votes')`, '저장한 기사 바로');
+      // 브라우저 확장 "이 기사 Gloss로 열기"(gloss://open): 확인 창 → 열기 → 붙여 넣은 링크와 같은 길(저장한 기사는 바로).
+      await click('.nav-item', '단어장');
+      receiveLinks([`gloss://open?url=${encodeURIComponent(`${base}/news/2026/11/30/council-buses`)}`]);
+      await waitFor(`!!document.querySelector('.inbound-url')`, '기사 링크 확인 창');
+      await shot('inbound-open');
+      await click('.button-row button', '열기');
+      await waitFor(`document.querySelector('.reader-title')?.textContent.includes('Council votes')`, '보낸 기사 열기');
+      // 이상한 링크는 받지 않는다(창 없음).
+      receiveLinks(['gloss://open?url=' + encodeURIComponent('javascript:alert(1)'), 'gloss://evil']);
+      await sleep(300);
+      if (await js(`!!document.querySelector('.inbound-url, .inbound-preview')`)) throw Error('이상한 링크에 확인 창이 떴어요');
       site.close();
       await click('.nav-item', '홈');
       await waitFor(`document.querySelectorAll('.article-row').length >= 3`, '읽은 기사 목록');
@@ -361,6 +372,14 @@ module.exports = ({app, window, browser}) => {
       await waitFor(`${vocabCount}.then(n => n === ${before} - 1)`, '알아요로 빠짐');
       await click('.known-notice button', '되돌리기');
       await waitFor(`${vocabCount}.then(n => n === ${before})`, '되돌리기');
+
+      // 브라우저 확장 "선택한 글 Gloss로 분석"(gloss://text): 받은 글을 먼저 보여 주고, 누르면 읽기 화면(보낸 글).
+      receiveLinks(['gloss://text?t=' + encodeURIComponent('Officials ruled out a ceasefire.\n\nThe strikes caused collateral damage, and officials said the damage was limited.')]);
+      await waitFor(`!!document.querySelector('.inbound-preview')`, '보낸 글 확인 창');
+      await shot('inbound-text');
+      await click('.button-row button', 'Gloss로 읽기');
+      await waitFor(`document.querySelector('.reader-source')?.textContent.includes('보낸 글') && document.querySelectorAll('.reader-paragraph').length === 2 && !document.querySelector('.reader-source-link')`, '보낸 글 읽기');
+      await shot('inbound-reader');
 
       await books();
 

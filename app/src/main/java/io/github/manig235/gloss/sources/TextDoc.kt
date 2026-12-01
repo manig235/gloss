@@ -34,9 +34,9 @@ object TextDoc {
             val ch = raw[i]
             when {
                 ch == '\r' -> { sb.append('\n'); if (i + 1 < raw.length && raw[i + 1] == '\n') i++ }
-                ch == '\n' || ch == ' ' || ch == ' ' -> sb.append('\n')
+                ch == '\n' || ch == '\u2028' || ch == '\u2029' -> sb.append('\n')
                 ch == '\t' -> sb.append(' ')
-                ch.isISOControl() || ch == '﻿' -> {}
+                ch.isISOControl() || ch == '\uFEFF' -> {}
                 else -> sb.append(ch)
             }
             i++
@@ -93,7 +93,7 @@ object TextDoc {
         )
     }
 
-    private val BLANK_LINE = Regex("\n[  ]*\n")
+    private val BLANK_LINE = Regex("\n[ \u00A0]*\n")
     private val WHITESPACE = Regex("\\s+")
     private val FIRST_SENTENCE = Regex("^.+?[.!?](?=\\s|$)")
     private val SENTENCE_END = setOf('.', '!', '?', ':', '"', '”', '’', '\'', ')', ']')

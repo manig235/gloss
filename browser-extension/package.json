@@ -1,0 +1,6 @@
+{
+  "name": "gloss-browser-extension",
+  "private": true,
+  "type": "module",
+  "description": "Chrome·Edge·Whale 확장(Manifest V3). 테스트: node --test browser-extension/link.test.mjs (desktop/ui의 npm test에 포함)"
+}

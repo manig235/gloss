@@ -18,16 +18,20 @@ export type AppState = {
 };
 
 export type UpdateInfo = {version: string; url: string; releaseUrl: string; text: string; notes: string};
+/** gloss:// 링크로 받아 확인을 기다리는 것(브라우저 확장 "Gloss로 분석"·"Gloss로 열기"). */
+export type InboundLink = {kind: 'text'; text: string; cut?: boolean} | {kind: 'open'; url: string};
+
 export type ShellState = {
   error: string | null;
   version: string;
   update: {available: UpdateInfo | null; checking: boolean; error: string | null} | null;
+  inbound?: InboundLink | null;
 };
 
 export type ArticleSummary = {id: number; title: string; url: string; sourceId: string; sourceName: string; byline: string | null; publishedAt: number | null; fetchedAt: number; readAt: number | null; paragraphs: number};
 
 export type ParagraphView = {index: number; text: string; state: string; heading: boolean; tokens: number[]; deck: number[]; markers: number[]; extra: string | null};
-export type ReaderView = {head: {title: string; sourceName: string; meta: string | null}; article: {id: number; url: string; title: string} | null; book: BookUiView | null; paragraphs: ParagraphView[]};
+export type ReaderView = {head: {title: string; sourceName: string; meta: string | null}; article: {id: number; url: string | null; title: string} | null; book: BookUiView | null; paragraphs: ParagraphView[]};
 
 // ── 책(DesktopBooks.kt) ──
 /** 읽기 화면의 책 덧붙임(공유 BookUi). ord = 책 전체 문단 번호(= ParagraphView.index). */

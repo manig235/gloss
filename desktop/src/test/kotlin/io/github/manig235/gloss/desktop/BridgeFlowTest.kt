@@ -172,6 +172,58 @@ class BridgeFlowTest {
         }
     }
 
+    /**
+     * 다른 곳에서 보낸 글(gloss://text → 셸 확인 → articles.text): 글 문서로 저장해 읽기 화면에서 연다.
+     * 같은 글이면 같은 문서, 내부 주소는 화면·카드에 나가지 않고, 짧은 글은 자동 추가를 하지 않는다.
+     */
+    @Test fun sentTextOpensAsTextDocument() {
+        val dwell = io.github.manig235.gloss.vocab.AutoPick.dwellMs
+        io.github.manig235.gloss.vocab.AutoPick.dwellMs = 150
+        try {
+            val text = "The council reached a tentative compromise after weeks of acrimonious debate.\n\nResidents greeted the news with guarded optimism."
+            val id = (call("articles.text", JSONObject().put("text", text)) as JSONObject).getLong("id")
+            assertEquals(id, (call("articles.text", JSONObject().put("text", text)) as JSONObject).getLong("id"))
+            val bad = run {
+                val rid = ids.incrementAndGet()
+                controller.handle(JSONObject().put("id", rid).put("action", "articles.text").put("text", " 123 "))
+                next(30_000) { it.optString("type") == "reply" && it.optInt("id") == rid }
+            }
+            assertFalse("글자가 없는 글은 받지 않는다", bad.getBoolean("ok"))
+
+            val row = (call("articles.list") as JSONArray).let { a -> (0 until a.length()).map(a::getJSONObject) }.first { it.getLong("id") == id }
+            assertEquals("보낸 글", row.getString("sourceName"))
+            assertTrue(row.getBoolean("textDoc"))
+            assertEquals(2, row.getInt("paragraphs"))
+
+            val rid = (call("reader.open", JSONObject().put("articleId", id)) as JSONObject).getString("id")
+            val ui = event("reader.ui", 60_000) { d ->
+                d.getString("id") == rid && d.optJSONObject("ui")?.getJSONArray("paragraphs")?.let { ps -> ps.length() == 2 && (0 until ps.length()).all { ps.getJSONObject(it).getString("state") == "DONE" } } == true
+            }.getJSONObject("ui")
+            assertEquals("보낸 글", ui.getJSONObject("head").getString("sourceName"))
+            assertTrue("내부 주소는 화면에 넘기지 않는다", ui.getJSONObject("article").isNull("url"))
+
+            // 짧은 글: 읽어도 자동 추가 없음.
+            call("reader.settled", JSONObject().put("readerId", rid).put("first", 0).put("last", 1))
+            Thread.sleep(1_000)
+            assertEquals(0, (call("vocab.list") as JSONArray).length())
+
+            // 직접 넣은 카드에는 내부 주소가 없다(CSV·공유에 안 나감), 출처는 글 제목.
+            val p0 = ui.getJSONArray("paragraphs").getJSONObject(0).getString("text")
+            val s = p0.indexOf("tentative")
+            call("reader.word", JSONObject().put("readerId", rid).put("paragraph", 0).put("start", s).put("end", s + "tentative".length))
+            event("reader.popup") { d -> d.getString("id") == rid && d.optJSONObject("popup")?.optJSONObject("word")?.optBoolean("canAdd") == true }
+            call("reader.add", JSONObject().put("readerId", rid))
+            event("reader.popup") { d -> d.getString("id") == rid && d.optJSONObject("popup")?.optJSONObject("word")?.optString("save") == "Created" }
+            val card = (call("vocab.list") as JSONArray).getJSONObject(0)
+            assertTrue(card.isNull("url"))
+            assertTrue(card.getString("source").startsWith("The council reached"))
+            assertFalse((call("vocab.csv") as JSONObject).getString("text").contains("gloss-text:"))
+            call("reader.close", JSONObject().put("readerId", rid))
+        } finally {
+            io.github.manig235.gloss.vocab.AutoPick.dwellMs = dwell
+        }
+    }
+
     @Test fun readingVocabReviewFlow() {
         val state = call("app.state") as JSONObject
         assertEquals("offline", state.getString("analyzer"))

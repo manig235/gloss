@@ -11,6 +11,7 @@ import io.github.manig235.gloss.review.DueFormat
 import io.github.manig235.gloss.reader.SampleArticle
 import io.github.manig235.gloss.settings.GlossSettings
 import io.github.manig235.gloss.sources.SourceCatalog
+import io.github.manig235.gloss.sources.TextDoc
 import io.github.manig235.gloss.vocab.VocabCsv
 import io.github.manig235.gloss.vocab.VocabFile
 import io.github.manig235.gloss.vocab.formLabel
@@ -106,6 +107,8 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
         "home" -> home()
         "articles.list" -> JSONArray(Graph.articles.recent(100).map(::articleJson))
         "articles.add" -> JSONObject().put("id", addArticle(c))
+        // 다른 앱·웹에서 보낸 글(gloss://text, 셸만 보낸다 — 사용자가 확인을 누른 뒤): 글 문서로 저장.
+        "articles.text" -> JSONObject().put("id", requireNotNull(TextDoc.save(c.getString("text").take(TextDoc.MAX_CHARS * 2))) { "분석할 글이 없어요" })
         "articles.sample" -> JSONObject().put("id", sampleArticle())
         "reader.open" -> JSONObject().put("id", readers.openArticle(c.getLong("articleId")))
         "reader.close" -> { readers.close(c.getString("readerId")); null }
@@ -173,7 +176,8 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
     private fun articleJson(a: Article): JSONObject {
         val done = Graph.articles.paragraphs(a.id)
         return JSONObject().put("id", a.id).put("title", a.title).put("url", a.url).put("sourceId", a.sourceId)
-            .put("sourceName", SourceCatalog.sources.firstOrNull { it.id == a.sourceId }?.name ?: runCatching { java.net.URI(a.url).host?.removePrefix("www.") }.getOrNull() ?: a.sourceId)
+            .put("sourceName", if (a.sourceId == TextDoc.SOURCE_ID) TextDoc.DISPLAY_NAME else SourceCatalog.sources.firstOrNull { it.id == a.sourceId }?.name ?: runCatching { java.net.URI(a.url).host?.removePrefix("www.") }.getOrNull() ?: a.sourceId)
+            .put("textDoc", TextDoc.isTextDoc(a.url))
             .put("byline", a.byline ?: JSONObject.NULL).put("publishedAt", a.publishedAt ?: JSONObject.NULL)
             .put("fetchedAt", a.fetchedAt).put("readAt", a.readAt ?: JSONObject.NULL)
             .put("paragraphs", done.size)

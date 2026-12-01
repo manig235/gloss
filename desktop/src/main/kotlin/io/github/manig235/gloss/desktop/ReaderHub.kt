@@ -122,7 +122,8 @@ class ReaderHub(private val main: CoroutineDispatcher, private val emit: (String
 
     private fun encodeUi(ui: ReaderUi): JSONObject = JSONObject()
         .put("head", JSONObject().put("title", ui.head.title).put("sourceName", ui.head.sourceName).put("meta", ui.head.meta ?: JSONObject.NULL))
-        .put("article", ui.article?.let { JSONObject().put("id", it.id).put("url", it.url).put("title", it.title) } ?: JSONObject.NULL)
+        // 보낸 글(TextDoc)의 내부 주소는 화면에 넘기지 않는다(원문 보기 없음).
+        .put("article", ui.article?.let { JSONObject().put("id", it.id).put("url", it.url.takeUnless(io.github.manig235.gloss.sources.TextDoc::isTextDoc) ?: JSONObject.NULL).put("title", it.title) } ?: JSONObject.NULL)
         .put("book", (ui.extra as? BookUi)?.let(DesktopBooks::encodeUi) ?: JSONObject.NULL)
         .put("paragraphs", JSONArray(ui.paragraphs.map { p ->
             JSONObject().put("index", p.index).put("text", p.text).put("state", p.state.name).put("heading", p.heading)

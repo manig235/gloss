@@ -1,7 +1,8 @@
 import {useEffect, useState} from 'react';
-import {Button, Loading} from '@montage-ui/core';
+import {Button, Loading, Modal, ModalContainer, ModalHeading} from '@montage-ui/core';
 import {IconHome, IconBook, IconSetting, IconRefresh} from '@montage-ui/icon';
-import {call, useAppState, useShellState, type AppState} from './api';
+import {call, control, errorText, useAppState, useShellState, type AppState, type InboundLink} from './api';
+import {queueArticleOpen} from './articlesApi';
 import {Home} from './Home';
 import {Reader} from './Reader';
 import {Vocab} from './Vocab';
@@ -52,7 +53,47 @@ export function App() {
       {shell.update?.available && route.name !== 'reader' && route.name !== 'bookRead' && <UpdateBanner text={shell.update.available.text}/>}
       <View state={state} route={route} go={go} back={back}/>
     </main>
+    {shell.inbound && <InboundDialog link={shell.inbound}
+      onRead={id => reset({name: 'reader', articleId: id})}
+      onOpen={url => { queueArticleOpen(url); reset({name: 'home'}); }}/>}
   </div>;
+}
+
+/**
+ * 다른 곳(브라우저 확장·gloss:// 링크)에서 보낸 글·기사 주소. 아무 웹페이지나 이 링크를 열 수 있으니
+ * 받은 것을 먼저 보여 주고, 사용자가 눌러야 저장·분석한다.
+ */
+function InboundDialog({link, onRead, onOpen}: {link: InboundLink; onRead: (articleId: number) => void; onOpen: (url: string) => void}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const words = link.kind === 'text' ? link.text.split(/\s+/).filter(w => /\p{L}/u.test(w)).length : 0;
+  const dismiss = () => void control('inbound', 'dismiss');
+  async function accept() {
+    setBusy(true); setError(null);
+    try {
+      const r = await control<{id?: number; url?: string} | null>('inbound', 'accept');
+      if (r?.id !== undefined) onRead(r.id);
+      else if (r?.url) onOpen(r.url);
+    } catch (e) { setError(errorText(e)); setBusy(false); }
+  }
+  return <Modal open onOpenChange={v => { if (!v && !busy) dismiss(); }}>
+    <ModalContainer size="medium" sx={{padding: '24px', borderRadius: '20px'}}>
+      <ModalHeading sx={{margin: 0, fontSize: '18px', fontWeight: 700}}>{link.kind === 'text' ? '다른 곳에서 보낸 글' : '이 기사를 Gloss로 열까요?'}</ModalHeading>
+      {link.kind === 'text'
+        ? <>
+          <p className="muted small" style={{margin: '8px 0 10px'}}>{words}단어 · 읽기 화면에서 문단마다 해석하고, 누른 단어를 단어장에 넣을 수 있어요.</p>
+          <div className="inbound-preview">{link.text.length > 1200 ? link.text.slice(0, 1200) + '…' : link.text}</div>
+          {link.cut && <p className="muted small" style={{margin: '10px 0 0'}}>길어서 앞부분만 받았어요. 기사 전체는 브라우저 메뉴의 "이 기사 Gloss로 열기"를 쓰세요.</p>}
+          {words < 8 && <p className="muted small" style={{margin: '10px 0 0'}}>문장째 골라 보내면 그 문장으로 복습해요.</p>}
+        </>
+        : <p className="inbound-url">{link.url}</p>}
+      {error && <p className="error-text" role="alert">{error}</p>}
+      <div className="button-row end" style={{marginTop: '20px'}}>
+        <Button size="small" variant="outlined" color="assistive" disabled={busy} onClick={dismiss}>닫기</Button>
+        <Button size="small" disabled={busy} onClick={() => void accept()}>{link.kind === 'text' ? 'Gloss로 읽기' : '열기'}</Button>
+      </div>
+    </ModalContainer>
+  </Modal>;
 }
 
 function View({state, route, go, back}: {state: AppState; route: Route; go: (r: Route) => void; back: () => void}) {

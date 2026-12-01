@@ -220,6 +220,13 @@ Section "Gloss" SecMain
   WriteRegDWORD HKCU "${{UNINST_KEY}}" "NoModify" 1
   WriteRegDWORD HKCU "${{UNINST_KEY}}" "NoRepair" 1
   WriteRegDWORD HKCU "${{UNINST_KEY}}" "EstimatedSize" {size_kb}
+
+  ; gloss:// 링크(브라우저 확장 "Gloss로 분석"·"Gloss로 열기")를 이 사용자 계정에 등록한다.
+  ; 앱도 켜질 때 같은 값을 쓴다(app.setAsDefaultProtocolClient). 받은 글은 앱이 확인 창을 띄운 뒤에만 연다.
+  WriteRegStr HKCU "Software\\Classes\\gloss" "" "URL:Gloss"
+  WriteRegStr HKCU "Software\\Classes\\gloss" "URL Protocol" ""
+  WriteRegStr HKCU "Software\\Classes\\gloss\\DefaultIcon" "" "$INSTDIR\\${{EXE}},0"
+  WriteRegStr HKCU "Software\\Classes\\gloss\\shell\\open\\command" "" '"$INSTDIR\\${{EXE}}" "%1"'
 SectionEnd
 
 Function un.onInit
@@ -240,6 +247,7 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\\${{APP}}.lnk"
   Delete "$DESKTOP\\${{APP}}.lnk"
   DeleteRegKey HKCU "${{UNINST_KEY}}"
+  DeleteRegKey HKCU "Software\\Classes\\gloss"
 SectionEnd
 """
 
