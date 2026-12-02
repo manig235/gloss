@@ -156,6 +156,8 @@ class BridgeFlowTest {
         assertEquals(0, (call("articles.list") as JSONArray).length())
 
         // 빼기(= 아는 단어, 복습 "알아요"와 같다) → 다시 추가하면 되살린다.
+        // 추가 전 알림(NotSaved·canAdd)이 밀린 알림에 남아 있으면 빼기가 끝나기 전에 그것에 걸리므로 지난 알림은 버린다.
+        backlog.removeAll { it.optString("name") == "quick.state" }
         quickCall("quick.remove", key)
         quick { it.getLong("key") == key && it.optString("save") == "NotSaved" && it.getBoolean("canAdd") }
         assertEquals(0, (call("vocab.list") as JSONArray).length())
