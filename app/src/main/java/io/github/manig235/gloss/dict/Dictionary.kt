@@ -134,9 +134,13 @@ object Dictionary {
         else -> null
     }
 
-    /** 단위 테스트용: 자산 없이 표를 넣는다. */
-    internal fun setForTest(forms: Map<String, List<Pair<String, String>>>, ipa: Map<String, String> = emptyMap()) {
-        formMap = forms; ipaMap = ipa; map = emptyMap()
+    /** 단위 테스트용: 자산 없이 표를 넣는다(뜻 [senses]는 표제어 → 뜻 목록). */
+    internal fun setForTest(
+        forms: Map<String, List<Pair<String, String>>>,
+        ipa: Map<String, String> = emptyMap(),
+        senses: Map<String, List<DictSense>> = emptyMap(),
+    ) {
+        formMap = forms; ipaMap = ipa; map = senses
     }
 
     /** 빌드 도구(aapt)가 .gz 자산을 풀고 이름에서 .gz를 떼어 넣는다 → 둘 다 시도. */
