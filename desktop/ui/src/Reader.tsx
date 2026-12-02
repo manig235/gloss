@@ -82,7 +82,8 @@ export function Reader({articleId, book, state, onBack, onLogin, onToc, onOpenBo
   }, []);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { send('reader.closePopup'); setNote(null); } };
+    // 위에 뜬 창(뜻 창·받은 글 확인 창·메뉴)이 Esc로 닫혔으면 그 창만: Montage(Radix) 창은 document에서 먼저 받아 닫고 preventDefault한다.
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { send('reader.closePopup'); setNote(null); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [send]);

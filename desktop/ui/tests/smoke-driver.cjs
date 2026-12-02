@@ -336,6 +336,18 @@ module.exports = ({app, window, browser, receiveLinks}) => {
       await waitFor(`/collateral damage/i.test(document.querySelector('.word-lemma')?.textContent || '') && !!document.querySelector('.meaning')`, '숙어 팝업');
       await shot('phrase-popup');
 
+      // 단어 팝업 위에 뜻 창(gloss://text)이 떠 있을 때 Esc: 뜻 창만 닫히고 단어 팝업은 그대로. 한 번 더 누르면 팝업도 닫힌다.
+      const esc = () => { for (const type of ['keyDown', 'keyUp']) w().webContents.sendInputEvent({type, keyCode: 'Escape'}); };
+      receiveLinks(['gloss://text?t=' + encodeURIComponent('mitigate')]);
+      await waitFor(`!!document.querySelector('.quick-meaning .dict-main') && !!document.querySelector('.word-panel')`, '단어 팝업 위 뜻 창');
+      await shot('quick-over-reader');
+      esc();
+      await waitFor(`!document.querySelector('.quick-meaning')`, 'Esc로 뜻 창 닫기');
+      await sleep(600);
+      if (!await js(`!!document.querySelector('.word-panel')`)) throw Error('Esc가 뜻 창과 함께 단어 팝업도 닫았어요');
+      esc();
+      await waitFor(`!document.querySelector('.word-panel')`, 'Esc로 단어 팝업 닫기');
+
       await click('.nav-item', '단어장');
       await waitFor(`document.querySelectorAll('.vocab-row').length === 1`, '단어장 1개');
       await shot('vocab');
