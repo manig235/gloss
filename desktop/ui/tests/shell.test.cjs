@@ -1,7 +1,9 @@
 // 셸 경계 검사: 렌더러 요청 허용 목록·값 모양, 로그인 주소 제한, 업데이트 자산 고르기.
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {validCall, isAuthLink, isExternalLink, parseGlossLink} = require('../electron/validation.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+const {validCall, isAuthLink, isExternalLink, parseGlossLink, ACTIONS, SHELL_ONLY} = require('../electron/validation.cjs');
 const {pick, channel, newer} = require('../electron/updates.cjs');
 
 test('허용한 요청만', () => {
@@ -89,4 +91,32 @@ test('gloss:// 링크: 보낸 글·기사 주소만, 모양 검사', () => {
   for (const bad of ['gloss://evil?t=hi', 'https://example.com', 'gloss://text', '--flag', null, 'gloss://text?t=' + 'a'.repeat(100001)]) {
     assert.strictEqual(parseGlossLink(bad), null, String(bad).slice(0, 40));
   }
+});
+
+test('뜻 창 요청: 화면은 지금 창 key와 함께, 여는 것은 셸만', () => {
+  for (const action of ['quick.askAi', 'quick.retry', 'quick.add', 'quick.remove', 'quick.close']) {
+    assert.ok(validCall(action, {key: 1}), action);
+    assert.ok(validCall(action, {key: 9007199254740991}), action + ' 큰 key');
+    assert.ok(!validCall(action, {}), action + ' key 없음');
+    for (const key of [0, -1, 1.5, '1', null]) assert.ok(!validCall(action, {key}), `${action} key=${key}`);
+    assert.ok(!validCall(action, {key: 1, text: 'mitigate'}), action + ' 다른 값');
+  }
+  // 보낸 글로 뜻 창을 여는 것은 셸만(받은 gloss://text). 화면이 아무 글이나 AI로 보내지 못하게.
+  assert.ok(!validCall('quick.open', {text: 'mitigate'}));
+  assert.ok(SHELL_ONLY.has('quick.open'));
+  assert.ok(!ACTIONS.has('quick.open'));
+});
+
+// 화면 코드가 보내는 요청 이름이 모두 허용 목록에 있어야 한다(목록에서 빠지면 실제 앱에서 Denied — 예전 review.known).
+test('화면이 보내는 요청은 모두 허용 목록에', () => {
+  const src = path.join(__dirname, '../src');
+  const files = fs.readdirSync(src, {recursive: true}).filter(f => /\.tsx?$/.test(f)).map(f => fs.readFileSync(path.join(src, f), 'utf8'));
+  const sent = new Set();
+  // call('…'), call<T>('…'), 읽기·뜻 창의 send('…'), 복습의 run('review.…'). (단어장 run('exportCsv')는 셸 control이라 점 없는 이름은 뺀다.)
+  const pattern = /\b(call|send|run)\s*(?:<(?:[^<>]|<[^<>]*>)*>)?\(\s*'([^']+)'/g;
+  for (const text of files) for (const m of text.matchAll(pattern)) if (m[1] !== 'run' || m[2].includes('.')) sent.add(m[2]);
+  assert.ok(sent.size > 40, `찾은 요청 ${sent.size}개`);
+  for (const name of ['quick.add', 'quick.remove', 'quick.close', 'quick.retry', 'review.known', 'review.undoKnown']) assert.ok(sent.has(name), name + '을 화면에서 찾지 못함');
+  const missing = [...sent].filter(name => !ACTIONS.has(name));
+  assert.deepStrictEqual(missing, [], '허용 목록에 없는 요청');
 });

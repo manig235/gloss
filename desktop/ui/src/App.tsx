@@ -9,6 +9,7 @@ import {Vocab} from './Vocab';
 import {Review} from './Review';
 import {Settings} from './Settings';
 import {Onboarding} from './Onboarding';
+import {QuickMeaning} from './QuickMeaning';
 import {BookDetail, BibleHome, BibleBook} from './Books';
 
 /** 화면 이동. 기사 담당은 {name:'reader', articleId}, 책 담당은 새 이름('book' 등)을 더한다. */
@@ -56,12 +57,14 @@ export function App() {
     {shell.inbound && <InboundDialog link={shell.inbound}
       onRead={id => reset({name: 'reader', articleId: id})}
       onOpen={url => { queueArticleOpen(url); reset({name: 'home'}); }}/>}
+    {/* 보낸 단어·짧은 구는 확인 창 없이 뜻 창(셸이 확인 창을 띄울 때는 뜻 창을 닫는다). */}
+    {shell.quick && !shell.inbound && <QuickMeaning key={shell.quick.key} q={shell.quick} state={state}/>}
   </div>;
 }
 
 /**
  * 다른 곳(브라우저 확장·gloss:// 링크)에서 보낸 글·기사 주소. 아무 웹페이지나 이 링크를 열 수 있으니
- * 받은 것을 먼저 보여 주고, 사용자가 눌러야 저장·분석한다.
+ * 받은 것을 먼저 보여 주고, 사용자가 눌러야 저장·분석한다. 단어·짧은 구(4단어까지)는 이 창 대신 뜻 창(QuickMeaning)이 뜬다.
  */
 function InboundDialog({link, onRead, onOpen}: {link: InboundLink; onRead: (articleId: number) => void; onOpen: (url: string) => void}) {
   const [busy, setBusy] = useState(false);

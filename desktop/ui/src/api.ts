@@ -26,6 +26,21 @@ export type ShellState = {
   version: string;
   update: {available: UpdateInfo | null; checking: boolean; error: string | null} | null;
   inbound?: InboundLink | null;
+  /** 뜻 창(다른 곳에서 보낸 단어·짧은 구). 셸이 백엔드 "quick.state" 알림의 마지막 값을 들고 있다. */
+  quick?: QuickView | null;
+};
+
+/**
+ * 뜻 창 상태(공유 reader/QuickMeaningSession의 QuickMeaningUi.toJson). 표시용 값(표제어·형태·버튼)은 백엔드가 계산해 안드로이드와 같다.
+ * ai: IDLE 사전 읽는 중 · ASK 복사한 글이 사전에 없음(PC는 안 씀) · MEANING AI가 뜻을 찾는 중 · DETAILS 예문·유의어를 불러오는 중 ·
+ * DONE · NEEDS_LOGIN · FAILED(error). save: null 확인 중 · NotSaved · Created · Existing · Skipped(기능어).
+ */
+export type QuickView = {
+  key: number; text: string; source: 'SENT' | 'COPIED'; ready: boolean; inDictionary: boolean; isPhrase: boolean;
+  headword: string; ipa: string | null; pos: string | null; inflected: boolean; form: string | null;
+  senses: {pos: string | null; ko: string}[]; info: WordInfo | null;
+  ai: 'IDLE' | 'ASK' | 'MEANING' | 'DETAILS' | 'DONE' | 'NEEDS_LOGIN' | 'FAILED'; error: string | null; needsLogin: boolean; detailsLoading: boolean;
+  save: 'NotSaved' | 'Created' | 'Existing' | 'Skipped' | null; canAdd: boolean; canRemove: boolean; addRequested: boolean;
 };
 
 export type ArticleSummary = {id: number; title: string; url: string; sourceId: string; sourceName: string; byline: string | null; publishedAt: number | null; fetchedAt: number; readAt: number | null; paragraphs: number};

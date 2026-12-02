@@ -373,9 +373,47 @@ module.exports = ({app, window, browser, receiveLinks}) => {
       await click('.known-notice button', '되돌리기');
       await waitFor(`${vocabCount}.then(n => n === ${before})`, '되돌리기');
 
-      // 브라우저 확장 "선택한 글 Gloss로 분석"(gloss://text): 받은 글을 먼저 보여 주고, 누르면 읽기 화면(보낸 글).
+      // 브라우저 확장 "선택한 글 Gloss로 분석"으로 단어·짧은 구(4단어까지): 확인 창 없이 뜻 창. 사전 뜻은 바로, 단어장에는 눌러야 넣는다.
+      // 추가·빼기·다시 시도·닫기는 화면 → 셸 허용 목록 → 백엔드(quick.*)를 실제로 거친다. 로그인 전이라 AI 자리에는
+      // "로그인 필요"(Codex 있음) 또는 "실행할 수 없어요"(Codex 없는 개발 PC) 안내.
+      const quickBefore = await js(vocabCount);
+      const quickNoError = async what => { if (await js(`!!document.querySelector('.quick-meaning [role="alert"]')`)) throw Error(what + ': ' + await js(`document.querySelector('.quick-meaning [role="alert"]').textContent`)); };
+      receiveLinks(['gloss://text?t=' + encodeURIComponent('“eroded,”')]);
+      await waitFor(`document.querySelector('.quick-meaning .word-lemma')?.textContent === 'erode' && !!document.querySelector('.quick-meaning .dict-main') && document.querySelector('.quick-meaning .word-form')?.textContent.includes('eroded')`, '뜻 창(사전 뜻·원형)');
+      if (await js(`!!document.querySelector('.inbound-preview')`)) throw Error('짧은 글에 확인 창이 떴어요');
+      await waitFor(`/로그인|실행할 수 없어요/.test(document.querySelector('.quick-meaning').textContent)`, '뜻 창 AI 안내');
+      await shot('quick-meaning');
+      if (await js(vocabCount) !== quickBefore) throw Error('뜻 창이 단어장에 저절로 넣었어요');
+      await click('.quick-meaning button', '단어장에 추가');
+      await waitFor(`document.querySelector('.quick-meaning .save-row')?.textContent.includes('단어장에 추가했어요')`, '뜻 창 추가됨');
+      await waitFor(`${vocabCount}.then(n => n === ${quickBefore} + 1)`, '단어장 +1');
+      await shot('quick-meaning-added');
+      await clickExact('.quick-meaning button', '빼기');
+      await waitFor(`${vocabCount}.then(n => n === ${quickBefore})`, '뜻 창 빼기');
+      await click('.quick-meaning button', '단어장에 추가');
+      await waitFor(`${vocabCount}.then(n => n === ${quickBefore} + 1)`, '뜻 창 다시 추가');
+      if (await js(`[...document.querySelectorAll('.quick-meaning button')].some(b => b.textContent.includes('다시 시도'))`)) {
+        await click('.quick-meaning button', '다시 시도');
+        await sleep(600);
+        await waitFor(`/실행할 수 없어요/.test(document.querySelector('.quick-meaning').textContent)`, '다시 시도 뒤 안내');
+      }
+      await quickNoError('뜻 창 요청');
+      await clickExact('.quick-actions button', '닫기');
+      await waitFor(`!document.querySelector('.quick-meaning')`, '뜻 창 닫기');
+      // 단어장: 기사·글 없이 넣은 카드는 문장 줄(단어 한 번 더) 대신 보낸 형태와 "보낸 단어".
+      await click('.nav-item', '단어장');
+      const quickRow = `[...document.querySelectorAll('.vocab-row')].find(r => r.querySelector('.vocab-word strong')?.textContent === 'erode')`;
+      await waitFor(`!!${quickRow} && ${quickRow}.textContent.includes('보낸 단어') && ${quickRow}.textContent.includes('보낸 형태: eroded') && !${quickRow}.querySelector('.vocab-sentence')`, '단어장의 보낸 단어');
+      await js(`${quickRow}.scrollIntoView({block: 'center'})`);
+      await shot('vocab-quick-card');
+      // 이미 단어장에 있는 단어: "단어장에 있어요 · 빼기". 그 사이 긴 글이 오면 뜻 창은 닫고 지금처럼 확인 창.
+      receiveLinks(['gloss://text?t=' + encodeURIComponent('erode')]);
+      await waitFor(`document.querySelector('.quick-meaning .save-row')?.textContent.includes('단어장에 있어요') && [...document.querySelectorAll('.quick-meaning button')].some(b => b.textContent.trim() === '빼기')`, '단어장에 있는 단어');
+      await shot('quick-meaning-existing');
+
+      // 문장 이상(gloss://text): 받은 글을 먼저 보여 주고, 누르면 읽기 화면(보낸 글).
       receiveLinks(['gloss://text?t=' + encodeURIComponent('Officials ruled out a ceasefire.\n\nThe strikes caused collateral damage, and officials said the damage was limited.')]);
-      await waitFor(`!!document.querySelector('.inbound-preview')`, '보낸 글 확인 창');
+      await waitFor(`!!document.querySelector('.inbound-preview') && !document.querySelector('.quick-meaning')`, '보낸 글 확인 창');
       await shot('inbound-text');
       await click('.button-row button', 'Gloss로 읽기');
       await waitFor(`document.querySelector('.reader-source')?.textContent.includes('보낸 글') && document.querySelectorAll('.reader-paragraph').length === 2 && !document.querySelector('.reader-source-link')`, '보낸 글 읽기');

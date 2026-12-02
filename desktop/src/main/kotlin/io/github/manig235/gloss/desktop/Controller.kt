@@ -1,6 +1,7 @@
 package io.github.manig235.gloss.desktop
 
 import io.github.manig235.gloss.Graph
+import io.github.manig235.gloss.ai.Analyzer
 import io.github.manig235.gloss.codex.ChatGptAuthManager
 import io.github.manig235.gloss.codex.CodexLog
 import io.github.manig235.gloss.codex.CodexRuntime
@@ -34,11 +35,12 @@ import java.util.concurrent.Executors
  * PC 백엔드의 중심. 안드로이드의 Graph·AppInit 자리: DB·설정·Codex를 설치하고, UI(stdio JSON)의 요청을 처리한다.
  *
  * 요청: `{"id":n,"action":"…",…}` → 응답 `{"type":"reply","id":n,"ok":true,"result":…}` 또는 `ok:false,error`.
- * 알림: `{"type":"event","name":"state"|"reader.ui"|"reader.popup",…}`, 셸에 부탁: `{"type":"openUrl","url":…}`.
+ * 알림: `{"type":"event","name":"state"|"reader.ui"|"reader.popup"|"quick.state",…}`, 셸에 부탁: `{"type":"openUrl","url":…}`.
  *
  * 다른 담당이 붙일 곳(desktop/HANDOFF.md):
  * - 기사: [addArticle](Readability 결과 저장) — 셸의 앱 안 브라우저 창이 "articles.add"로 보낸다. 매체·RSS는 sources/ 공유 코드.
  * - 책: "books.*"·"bible.*"는 [DesktopBooks](읽기는 [readers]에 BookReaderContent).
+ * - 뜻 창: "quick.*"는 [QuickHub](다른 곳에서 보낸 단어·짧은 구, 셸이 gloss://text를 받으면 quick.open).
  */
 class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : AutoCloseable {
     /** 읽기 세션·상태 알림이 도는 단일 스레드(안드로이드 메인 스레드 자리). */
@@ -53,6 +55,13 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
     lateinit var analyzer: SwitchingAnalyzer
         private set
     val readers = ReaderHub(main) { name, data -> event(name, data) }
+    val quick = QuickHub(main) { name, data -> event(name, data) }
+
+    /**
+     * 뜻 창이 부르는 분석기. 실제 Codex 분석기만 쓴다: 로그인 전이면 "로그인 필요"가 뜬다
+     * ([SwitchingAnalyzer]처럼 오프라인 분석기로 넘어가면 가짜 뜻이 보이고 단어장에 저장될 수 있다). 테스트는 바꿔 끼운다.
+     */
+    @Volatile internal var quickAnalyzer: () -> Analyzer = { analyzer.codex }
     private val books = DesktopBooks(paths, readers) { name, data -> event(name, data) }
     private val review = DesktopReview()
     private val articles = DesktopArticles(paths)
@@ -63,6 +72,7 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
         CodexRuntime.install(DesktopCodexHost(paths) { auth.refresh() }, ChatGptAuthManager(vault.chatGpt()))
         analyzer = SwitchingAnalyzer(loggedIn = auth::isLoggedIn)
         Graph.analyzer = analyzer
+        quick.start(Graph.vocab) { quickAnalyzer() }
         auth.refresh()
         // 사전(폰 안 사전과 같은 자료)은 클래스패스에서 미리 읽는다.
         Thread({ Dictionary.warmUp { name -> Controller::class.java.classLoader.getResourceAsStream(name) } }, "dict-warmup").apply { isDaemon = true }.start()
@@ -71,7 +81,11 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
             var wasLoggedIn: Boolean? = null
             combine(auth.state, settings.version, db.cardsVersion, db.articlesVersion, CodexRuntime.status) { a, _, _, _, _ -> a }.conflate().collect { a ->
                 val now = a is DesktopAuth.State.LoggedIn
-                if (wasLoggedIn == false && now) withContext(Dispatchers.IO) { runCatching { SwitchingAnalyzer.clearFakeAnalysis() } }
+                if (wasLoggedIn == false && now) {
+                    withContext(Dispatchers.IO) { runCatching { SwitchingAnalyzer.clearFakeAnalysis() } }
+                    // 뜻 창에서 로그인했으면 멈춘 AI 단계(뜻·예문)를 바로 다시.
+                    quick.onLoggedIn()
+                }
                 wasLoggedIn = now
                 event("state", withContext(Dispatchers.IO) { state() })
             }
@@ -128,6 +142,7 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
         in DesktopArticles.ACTIONS -> articles.dispatch(action, c)
         else -> when {
             action.startsWith("reader.") -> readers.command(action, c)
+            action.startsWith("quick.") -> quick.command(action, c)
             action.startsWith("books.") || action.startsWith("bible.") -> books.command(action, c)
             else -> throw IllegalArgumentException("지원하지 않는 요청이에요")
         }
@@ -235,6 +250,7 @@ class Controller(val paths: AppPaths, private val send: (JSONObject) -> Unit) : 
 
     override fun close() {
         runCatching { readers.closeAll() }
+        runCatching { quick.close() }
         runCatching { auth.close() }
         runCatching { CodexRuntime.stop() }
         scope.cancel()

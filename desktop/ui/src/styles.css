@@ -160,6 +160,12 @@ code{font-size:.92em;background:var(--surface);padding:1px 5px;border-radius:5px
 .question-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .question-actions.end{justify-content:flex-end}
 .known-notice{display:flex;align-items:center;justify-content:space-between;gap:12px}
+/* 뜻 창(다른 곳에서 보낸 단어·짧은 구): 읽기 화면 단어 팝업과 같은 모양 */
+.quick-meaning .word-head{padding-right:0}
+.quick-login{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:12px}
+.quick-login .soft-line{margin-top:0}
+.quick-actions{margin-top:22px}
+.vocab-form{font-size:13px;color:var(--fg3);margin-top:6px}
 /* 다른 곳에서 보낸 글 확인 창 */
 .inbound-preview{max-height:260px;overflow:auto;white-space:pre-wrap;font-family:var(--reading-font,Georgia,serif);font-size:15px;line-height:1.6;color:var(--fg);background:var(--surface);border-radius:12px;padding:12px 14px}
 .inbound-url{word-break:break-all;font-size:14px;color:var(--fg2);background:var(--surface);border-radius:12px;padding:12px 14px;margin:12px 0 0}

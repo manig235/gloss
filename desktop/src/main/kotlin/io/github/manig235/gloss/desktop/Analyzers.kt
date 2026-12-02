@@ -17,7 +17,11 @@ import io.github.manig235.gloss.reader.SampleArticle
  * 로그인하면 가짜 결과는 [clearFakeAnalysis]로 지우고 다시 분석한다.
  */
 class SwitchingAnalyzer(private val loggedIn: () -> Boolean) : Analyzer {
-    private val codex = CodexAnalyzer(loggedIn = loggedIn)
+    /**
+     * 실제 Codex 분석기(로그인 전이면 "로그인 필요", 실행 파일이 없으면 실패). 뜻 창(QuickHub)은 이것만 쓴다 —
+     * 오프라인 분석기로 넘어가면 가짜 뜻이 보이고 단어장에 저장될 수 있다.
+     */
+    val codex: Analyzer = CodexAnalyzer(loggedIn = loggedIn)
     private val fake = FakeAnalyzer()
     private val sample = SampleAnalyzer()
 

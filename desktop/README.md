@@ -30,7 +30,8 @@ GLOSS_DATA_HOME=/tmp/gloss-dev npm --prefix desktop/ui run dev   # UI 빌드 + .
 npm --prefix desktop/ui test              # 입력칸 규칙(WordSlots 포팅)·셸 경계·업데이트 고르기
 npm --prefix desktop/ui run build && ./gradlew -p desktop stageLib && npm --prefix desktop/ui run smoke
                                           # 실제 Electron+JVM을 headless로: 첫 실행(매체·주제)→오늘의 기사→링크 붙여넣기·구독 벽(가짜 사이트)
-                                          # →샘플 기사→팝업→추가→숙어→단어장→복습→설정. 화면은 desktop/build/smoke/*.png
+                                          # →샘플 기사→팝업→추가→숙어→단어장→복습→보낸 단어(gloss://text, 뜻 창→추가·빼기)·보낸 글(확인 창)
+                                          # →책→설정. 화면은 desktop/build/smoke/*.png
 GLOSS_LIVE=1 ./gradlew -p desktop test --tests '*ArticlesFlowTest*'   # 실제 공식 RSS·파비콘(네트워크)
 GLOSS_SMOKE_LIVE=1 npm --prefix desktop/ui run smoke                   # 실제 기사 본문 가져오기·BBC 홈 둘러보기까지(네트워크)
 ```

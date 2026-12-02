@@ -14,6 +14,12 @@ test('짧은 글: 그대로 보내고 앱이 같은 글로 읽는다', () => {
   assert.deepEqual(parseGlossLink(link), {kind: 'text', text, cut: false});
 });
 
+test('단어·짧은 구도 그대로 보낸다(앱이 뜻 창으로 연다)', () => {
+  for (const text of ['eroded', 'take into account', '“collateral damage,”']) {
+    assert.deepEqual(parseGlossLink(textLink(text)), {kind: 'text', text, cut: false}, text);
+  }
+});
+
 test('정리: 제어문자 빼고 빈 줄은 하나로, 글자 없으면 null', () => {
   assert.equal(cleanText('A\u0007B\r\n\r\n\r\n\r\nC  \nD'), 'AB\n\nC\nD');
   assert.equal(textLink(' 123 !! '), null);

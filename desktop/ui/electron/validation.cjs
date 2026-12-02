@@ -10,9 +10,11 @@ const ACTIONS = new Set([
   'bible.home', 'bible.book', 'bible.notes', 'bible.locate',
   // 기사: 매체·주제 설정, 오늘의 기사(공식 RSS), 파비콘
   'sources.state', 'sources.set', 'sources.favicon', 'today',
+  // 뜻 창(QuickHub.kt): 다른 곳에서 보낸 단어·짧은 구. 여는 것(quick.open)은 셸만, 화면은 지금 창의 key와 함께.
+  'quick.askAi', 'quick.retry', 'quick.add', 'quick.remove', 'quick.close',
 ]);
-// 셸(main)만 보내는 요청: 파일 내용이 오가거나 기사 담당의 브라우저 창이 쓴다.
-const SHELL_ONLY = new Set(['vocab.csv', 'vocab.export', 'vocab.import', 'articles.add', 'articles.resolve', 'articles.script', 'articles.extracted', 'articles.text']);
+// 셸(main)만 보내는 요청: 파일 내용이 오가거나 기사 담당의 브라우저 창이 쓰거나, 받은 gloss:// 링크를 연다.
+const SHELL_ONLY = new Set(['vocab.csv', 'vocab.export', 'vocab.import', 'articles.add', 'articles.resolve', 'articles.script', 'articles.extracted', 'articles.text', 'quick.open']);
 
 const int = v => Number.isSafeInteger(v) && v >= 0;
 const READER_ID = /^[0-9a-f-]{36}$/;
@@ -33,6 +35,8 @@ function validCall(action, params) {
   if ('start' in params && 'end' in params && params.end <= params.start) return false;
   if ('typed' in params && (typeof params.typed !== 'string' || params.typed.length > 500)) return false;
   for (const key of ['device', 'phrase', 'giveUp']) if (key in params && typeof params[key] !== 'boolean') return false;
+  // 뜻 창: 화면이 보고 있는 창(key, 1부터)에만. 그 사이 새 글이 와서 창이 바뀌었으면 백엔드가 무시한다.
+  if (action.startsWith('quick.') && !(int(params.key) && params.key > 0 && Object.keys(params).length === 1)) return false;
   if (action === 'settings.set') {
     const s = params.settings;
     if (!s || typeof s !== 'object' || Array.isArray(s)) return false;

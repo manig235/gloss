@@ -73,7 +73,8 @@ function WordDetails({w}: {w: WordView}) {
   </div>;
 }
 
-function Chips({label, words}: {label: string; words: string[]}) {
+/** 유의어·반의어 칩(뜻 창 QuickMeaning도 쓴다). */
+export function Chips({label, words}: {label: string; words: string[]}) {
   return <div className="chips"><span className="chips-label">{label}</span>{words.map(x => <Chip key={x} size="small" variant="outlined" disableInteraction>{x}</Chip>)}</div>;
 }
 
@@ -97,8 +98,8 @@ function SentenceSection({popup, send}: {popup: PopupView; send: (a: string) => 
   </section>;
 }
 
-/** 발음 듣기(시스템 음성, 영어). 음성이 없는 PC에서는 아무 일도 하지 않는다. */
-function Speak({text}: {text: string}) {
+/** 발음 듣기(시스템 음성, 영어). 음성이 없는 PC에서는 아무 일도 하지 않는다. 뜻 창(QuickMeaning)도 쓴다. */
+export function Speak({text}: {text: string}) {
   if (!('speechSynthesis' in window)) return null;
   return <IconButton aria-label="발음 듣기" size="small" onClick={() => {
     const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u);

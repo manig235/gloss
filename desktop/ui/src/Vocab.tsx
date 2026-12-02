@@ -5,6 +5,12 @@ import {call, control, errorText, type AppState, type CardView} from './api';
 import type {Route} from './App';
 
 /**
+ * 뜻 창에서 넣은 카드처럼 기사·글·책 없이 보낸 단어만 있는 카드(문장 = 정답 = 보낸 단어·짧은 구, 출처 없음).
+ * 문장 줄이 단어를 한 번 더 보여 줄 뿐이라 대신 보낸 형태(원형과 다를 때)와 "보낸 단어"를 보인다.
+ */
+const wordOnly = (c: CardView) => !c.source && !c.book && !c.url && c.sentence.trim() === c.answer.trim();
+
+/**
  * 단어장: 목록 + CSV 내보내기(엑셀용, UTF-8 BOM) + 단어장 파일 내보내기/가져오기(기기 사이 옮기기, 자동 동기화 없음).
  * 파일 대화상자와 읽기·쓰기는 셸(Electron main)이 하고, 내용은 백엔드가 만든다/합친다.
  */
@@ -63,8 +69,10 @@ export function Vocab({state, go}: {state: AppState; go?: (r: Route) => void}) {
               {c.ipa && <span className="ipa">{c.ipa}</span>}
             </div>
             <p className="vocab-meaning">{c.meaningKo}</p>
-            <p className="vocab-sentence">{c.sentence.slice(0, c.answerStart)}<mark>{c.sentence.slice(c.answerStart, c.answerEnd)}</mark>{c.sentence.slice(c.answerEnd)}</p>
-            <p className="vocab-meta">{c.source && <span>{c.source}</span>}<span className={c.isDue && c.state !== 'NEW' ? 'due' : ''}>{c.state === 'NEW' ? '새 단어' : c.isDue ? '지금 복습' : `다음 복습 ${c.dueText}`}</span>{c.book && go && <button className="link small-link" onClick={() => void openBook(c)}>책에서 보기</button>}</p>
+            {wordOnly(c)
+              ? c.answer.toLowerCase() !== c.lemma.toLowerCase() && <p className="vocab-form">보낸 형태: {c.answer}{c.form ? ` · ${c.form}` : ''}</p>
+              : <p className="vocab-sentence">{c.sentence.slice(0, c.answerStart)}<mark>{c.sentence.slice(c.answerStart, c.answerEnd)}</mark>{c.sentence.slice(c.answerEnd)}</p>}
+            <p className="vocab-meta">{c.source ? <span>{c.source}</span> : wordOnly(c) && <span>보낸 단어</span>}<span className={c.isDue && c.state !== 'NEW' ? 'due' : ''}>{c.state === 'NEW' ? '새 단어' : c.isDue ? '지금 복습' : `다음 복습 ${c.dueText}`}</span>{c.book && go && <button className="link small-link" onClick={() => void openBook(c)}>책에서 보기</button>}</p>
           </div>
           <IconButton aria-label={`${c.lemma} 단어장에서 빼기`} onClick={() => setDoomed(c)}><IconTrash width={18} height={18}/></IconButton>
         </li>)}

@@ -17,6 +17,7 @@
 | 단어장 | 목록·검색·빼기, CSV(UTF-8 BOM), 단어장 파일 내보내기/가져오기(`vocab/VocabFile.kt`, 더 최근 복습 상태가 이김) | `VocabFileTest`, `BridgeFlowTest` |
 | 복습 | 단어마다 입력칸(`ui/src/wordSlots.ts` = `review/WordSlots.kt`), 힌트·모르겠어요·오타·빠른 정답, FSRS, 20분 안 다시 | `wordSlots.test.mjs`, `BridgeFlowTest`, smoke |
 | 설정 | 로그인/로그아웃, 모델(자동 + 계정 모델 목록), 읽을 매체·공통 주제·매체별 주제 | smoke 화면 |
+| 빠른 뜻 | 브라우저 확장 등이 `gloss://text`로 보낸 단어·짧은 구(4단어까지, 공유 `reader/QuickText`)는 확인 창 없이 뜻 창(공유 `QuickMeaningSession`): 사전 뜻·원형·형태·발음 바로 → AI 예문·유의어, 사전에 없으면 AI 뜻. 단어장은 눌러야(빼기 = 아는 단어), 기능어는 뜻만, 글 문서 없음. 분석기는 실제 Codex만(로그인 전이면 창에서 로그인 → 다시 시도) | `BridgeFlowTest`, `shell.test.cjs`, smoke |
 | 기사(2단계) | 첫 실행 매체(파비콘 실행 시 받기)·주제, 오늘의 기사(공식 RSS, 안드로이드 `TodayRepository` 그대로), 링크 붙여넣기, 매체 홈 둘러보기, 앱 안 브라우저(매체별 영구 partition, 숨김 추출 → 유료 벽이면 창+로그인) | `ArticlesFlowTest`(`GLOSS_LIVE=1`이면 실제 BBC RSS·오늘의 기사·파비콘), `articles.test.cjs`, smoke(가짜 기사 사이트로 추출·구독 벽·쿠키 유지; `GLOSS_SMOKE_LIVE=1`이면 실제 Guardian/BBC 기사·BBC 홈 둘러보기) |
 | 업데이트 확인 | GitHub releases에서 `windows-v*`/`mac-v*` 태그의 정확한 자산만(안드로이드 Latest 안 씀), 홈 배너 → 브라우저로 받기 | `shell.test.cjs` |
 | Windows ZIP | Electron+아이콘/버전 정보, Temurin JRE 17, Codex, lib, 라이선스, SHA256SUMS | `package_windows.py` + `verify_package.py`, ZIP의 UI·lib로 smoke(Linux JVM) |
@@ -33,6 +34,7 @@ desktop/
     BridgeMain.kt       stdio 진입점(줄 크기 제한, 잠금, 종료 시 Codex 정리)
     Controller.kt       요청 처리(action → 함수). 새 기능은 여기 dispatch에 한 줄
     ReaderHub.kt        열린 읽기 화면 = ReaderSession(단일 스레드 "gloss-main"), reader.ui / reader.popup 알림
+    QuickHub.kt         뜻 창 = QuickMeaningSession 하나(같은 단일 스레드), quick.state 알림
     DesktopReview.kt    복습 한 판(ReviewSession과 같은 규칙)
     DesktopAuth.kt      로그인 상태 기계(CodexAuth의 PC판)
     DesktopCodex.kt     Codex 찾기·해시 확인·실행 환경(CodexHost 구현)
@@ -40,7 +42,7 @@ desktop/
     JdbcGlossDb.kt / FilePrefs.kt / Secrets.kt / Paths.kt
   scripts/  fetch_codex.py · package_windows.py · verify_package.py · package_installer.py · brand_windows.mjs · env.sh
   ui/electron/  main.cjs(창·IPC·파일 대화상자·업데이트) · backend.cjs(Java/lib/데이터 폴더 찾기) · validation.cjs · updates.cjs · preload.cjs
-  ui/src/   App(메뉴·라우팅) · Home · Reader + WordPanel · Vocab · Review(+wordSlots.ts) · Settings · Onboarding · Account · api.ts(타입)
+  ui/src/   App(메뉴·라우팅·받은 글 확인 창) · Home · Reader + WordPanel · QuickMeaning(뜻 창) · Vocab · Review(+wordSlots.ts) · Settings · Onboarding · Account · api.ts(타입)
 ```
 
 ### 공유 경계(안드로이드 쪽 규칙)
@@ -65,7 +67,13 @@ desktop/
 - 읽기: `reader.open {articleId}` → `{id}`; 이후 `readerId`와 함께 `reader.word {paragraph,start,end,phrase}`, `reader.sentence {paragraph,offset}`,
   `reader.marker {paragraph,start,end}`, `reader.add`, `reader.remove`, `reader.closePopup`, `reader.retryPopup`, `reader.retryExplain`,
   `reader.retryParagraph`, `reader.visible/settled {first,last}`, `reader.close`. 알림: `reader.ui`, `reader.popup`
-- 단어장: `vocab.list`, `vocab.delete {cardId}`, `vocab.csv`·`vocab.export`·`vocab.import`(셸 전용, 셸이 파일 대화상자)
+- 뜻 창: **셸 전용** `quick.open {text}` → `{opened, key}` — 셸이 받은 `gloss://text`를 먼저 여기에 묻고, 짧은 글이면 확인 창 없이 뜻 창,
+  아니면(opened=false) 지금처럼 확인 창(그때 열려 있던 뜻 창은 닫는다). 화면 → `quick.askAi`·`quick.retry`·`quick.add`·`quick.remove`·`quick.close`
+  `{key}`(지금 창 key만, 그 사이 새 글로 바뀌었으면 백엔드가 무시). 알림 `quick.state {ui}`(`QuickMeaningUi.toJson`, 닫히면 null)는 셸이
+  셸 상태 `quick`으로 들고 화면에 넘긴다(링크로 앱이 켜져 화면이 늦게 떠도 보이게). 뜻 창 분석기는 `SwitchingAnalyzer.codex`(실제 Codex)만 —
+  로그인 전 가짜 뜻이 보이거나 저장되지 않게. 로그인하면 `QuickHub.onLoggedIn`이 다시 시도한다. 테스트는 `Controller.quickAnalyzer`를 바꿔 끼운다.
+- 단어장: `vocab.list`, `vocab.delete {cardId}`, `vocab.csv`·`vocab.export`·`vocab.import`(셸 전용, 셸이 파일 대화상자).
+  뜻 창에서 넣은 카드는 문서가 없다(출처·주소 없음, 문장 = 보낸 단어) → 단어장 화면은 문장 줄 대신 "보낸 형태"·"보낸 단어"
 - 복습: `review.start`, `review.hint`, `review.submit {typed, giveUp}`, `review.next`, `review.state`
 
 ## 다음 담당이 붙일 곳

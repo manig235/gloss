@@ -21,6 +21,16 @@ let main = null, backend = null, quitting = false, shellError = null, nextId = 1
 const pending = new Map();
 /** 다른 곳(gloss:// 링크)에서 받아 사용자 확인을 기다리는 글·기사 주소. 바로 분석하지 않는다. */
 let inbound = null;
+/**
+ * 뜻 창(다른 곳에서 보낸 단어·짧은 구): 백엔드 "quick.state" 알림의 마지막 값(QuickMeaningUi.toJson, 닫히면 null).
+ * 셸 상태로 넘겨서 링크로 앱이 켜질 때처럼 화면이 늦게 떠도 보이게 한다.
+ */
+let quick = null;
+/** 백엔드를 띄운 뒤에 풀린다(받은 링크는 그때부터 처리). */
+let backendLaunched;
+const launched = new Promise(resolve => { backendLaunched = resolve; });
+/** 받은 gloss:// 링크를 온 순서대로 하나씩(짧은 글인지 백엔드에 물어봐야 해서 비동기). */
+let links = Promise.resolve();
 
 const updater = createUpdater({
   file: path.join(data, 'updates.json'), current: app.getVersion(), arch: app.runningUnderARM64Translation ? 'arm64' : process.arch,
@@ -28,7 +38,7 @@ const updater = createUpdater({
   onChange: () => publishShell(),
 });
 
-function shellState() { return {error: shellError, version: app.getVersion(), update: updater.snapshot(), inbound}; }
+function shellState() { return {error: shellError, version: app.getVersion(), update: updater.snapshot(), inbound, quick}; }
 function publishShell() { if (main && !main.isDestroyed()) main.webContents.send('shell', shellState()); }
 function publishEvent(name, value) { if (main && !main.isDestroyed()) main.webContents.send('event', {name, data: value}); }
 const trusted = event => event.sender === main?.webContents && event.senderFrame === event.sender.mainFrame && event.senderFrame.url.split('?')[0] === allowedURL;
@@ -60,7 +70,10 @@ function launchBackend() {
         const p = pending.get(m.id); if (!p) continue;
         pending.delete(m.id); clearTimeout(p.timer);
         m.ok ? p.resolve(m.result) : p.reject(Error(m.error || '요청을 처리하지 못했어요.'));
-      } else if (m.type === 'event') publishEvent(m.name, m.data);
+      } else if (m.type === 'event') {
+        if (m.name === 'quick.state') { quick = m.data?.ui ?? null; publishShell(); }
+        else publishEvent(m.name, m.data);
+      }
       else if (m.type === 'ready') { shellError = null; publishEvent('state', m.state); publishShell(); }
       else if (m.type === 'openUrl' && isAuthLink(m.url)) void shell.openExternal(m.url);
       else if (m.type === 'fatal') { shellError = m.message; publishShell(); }
@@ -70,6 +83,7 @@ function launchBackend() {
   backend.on('exit', () => {
     for (const p of pending.values()) { clearTimeout(p.timer); p.reject(Error('백엔드가 종료됐어요.')); }
     pending.clear();
+    quick = null;
     if (!quitting) { shellError = shellError || '백엔드가 종료됐어요. 앱을 다시 실행해 주세요.'; publishShell(); }
   });
 }
@@ -88,16 +102,31 @@ function createWindow() {
   main.loadFile(entry);
 }
 
-/** 실행 인자·두 번째 실행·Mac open-url로 온 gloss:// 링크. 확인 창을 띄우려고 셸 상태에 올려 두고 창을 앞으로. */
+/** 실행 인자·두 번째 실행·Mac open-url로 온 gloss:// 링크. 뜻 창이나 확인 창을 띄우고(셸 상태) 창을 앞으로. */
 function receiveLinks(args) {
   for (const arg of args) {
     const link = parseGlossLink(arg);
     if (!link) continue;
-    inbound = link;
-    publishShell();
+    links = links.then(() => handleLink(link)).catch(() => {});
     if (main && !main.isDestroyed()) { if (main.isMinimized()) main.restore(); main.show(); main.focus(); }
     return;
   }
+}
+
+/**
+ * 받은 링크 하나. 보낸 글이 짧은 글(단어·4단어까지의 구 — 판정은 백엔드 reader/QuickText)이면 확인 창 없이 뜻 창을 연다:
+ * 뜻만 보여 주고 단어장에는 사용자가 눌러야 넣는다(글 문서도 만들지 않는다). 그 밖(문장 이상·기사 주소)은 지금처럼 확인 창.
+ */
+async function handleLink(link) {
+  await launched;
+  if (link.kind === 'text') {
+    const r = await request('quick.open', {text: link.text}).catch(() => null);
+    if (r?.opened) { if (inbound) { inbound = null; publishShell(); } return; }
+  }
+  inbound = link;
+  publishShell();
+  // 확인 창과 뜻 창이 겹치지 않게 열려 있던 뜻 창은 닫는다.
+  await request('quick.close').catch(() => {});
 }
 
 async function saveText(defaultPath, text, filters) {
@@ -160,6 +189,7 @@ else {
     s.setPermissionRequestHandler((_, __, cb) => cb(false));
     s.setPermissionCheckHandler(() => false);
     launchBackend();
+    backendLaunched();
     createWindow();
     // 개발용 자동 점검(tests/smoke.cjs): 배포본에서는 쓰지 않는다.
     if (!app.isPackaged && process.env.GLOSS_SMOKE_SCRIPT) require(path.resolve(process.env.GLOSS_SMOKE_SCRIPT))({app, window: () => main, request, browser: articleBrowser, receiveLinks});
