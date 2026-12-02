@@ -2,6 +2,7 @@ package io.github.manig235.gloss.settings
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -78,6 +79,7 @@ import io.github.manig235.gloss.onboarding.NotifyTimePicker
 import io.github.manig235.gloss.onboarding.SourceGrid
 import io.github.manig235.gloss.onboarding.TopicChips
 import io.github.manig235.gloss.onboarding.rememberNotifyPermission
+import io.github.manig235.gloss.reader.QuickTile
 import io.github.manig235.gloss.review.DailyReminder
 import io.github.manig235.gloss.sources.SourceCatalog
 import io.github.manig235.gloss.update.UpdateChecker
@@ -197,6 +199,7 @@ private fun MainPage(onOpen: (Page) -> Unit, onVocab: () -> Unit) {
             )
         }
     }
+    QuickTileSection()
     Section("책") {
         GlossCard {
             SwitchRow("성경 각주 표시", "본문에 작은 글자(a, b…)로 표시하고, 누르면 각주를 보여 줘요", remember(settingsVersion) { s.showBibleNotes }) {
@@ -229,6 +232,40 @@ private fun NewPerDayRow(value: Int, onChange: (Int) -> Unit) {
                     onClick = { onChange(n) },
                 )
             }
+        }
+    }
+}
+
+// ---- 다른 앱에서 ----------------------------------------------------------------------
+
+/** 퀵 패널에 Gloss 버튼(reader/QuickTileService) 넣기: 안드로이드 13+는 시스템에 묻고, 그 아래는 직접 넣는 방법을 보여 준다. */
+@Composable
+private fun QuickTileSection() {
+    val context = LocalContext.current
+    var result by remember { mutableStateOf<String?>(null) }
+    var howTo by remember { mutableStateOf(false) }
+    Section("다른 앱에서") {
+        GlossCard {
+            NavRow(
+                title = "퀵 패널에 Gloss 버튼 넣기",
+                value = result,
+                desc = "영어 단어를 복사하고 이 버튼을 누르면 보던 화면 위에 뜻이 떠요.",
+            ) {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    QuickTile.requestAdd(context) { code ->
+                        val msg = QuickTile.resultMessage(code)
+                        result = msg
+                        Toast.makeText(context, "퀵 패널에 $msg", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    howTo = true
+                }
+            }
+        }
+    }
+    if (howTo) {
+        InfoDialog("퀵 패널에 버튼 넣기", onDismiss = { howTo = false }) {
+            Text(QuickTile.HOW_TO_ADD, style = DesignSystemTheme.typography.body2Regular, color = DesignSystemTheme.colors.foregroundNeutralSecondary)
         }
     }
 }

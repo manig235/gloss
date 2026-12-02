@@ -26,5 +26,13 @@
             android:exported="true"
             android:theme="@style/Theme.Gloss"
             android:windowSoftInputMode="adjustResize" />
+        <!-- 뜻 창(QuickLookActivity) AI 상태 시험: 분석기를 바꾸고 바로 닫힌다(앱 프로세스가 살아 있는 동안).
+             adb shell am start -n <패키지>/io.github.manig235.gloss.reader.QuickDebugActivity -e ai ok|login|fail|app -->
+        <activity
+            android:name="io.github.manig235.gloss.reader.QuickDebugActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Gloss.Overlay" />
     </application>
 </manifest>

@@ -39,6 +39,8 @@ class MainActivity : ComponentActivity() {
     private val sharedUrl = mutableStateOf<String?>(null)
     /** 주소 없이 공유로 받은 글. 글 문서(sources/TextDoc)로 저장해 읽기 화면으로 연다. */
     private val sharedText = mutableStateOf<String?>(null)
+    /** 다른 앱 위 뜻 창의 [로그인]: 설정 화면(ChatGPT 로그인)을 연다. */
+    private val openLogin = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -65,6 +67,12 @@ class MainActivity : ComponentActivity() {
                         if (id != null) nav.navigate(Routes.reader(id))
                     }
                 }
+                val login = openLogin.value
+                LaunchedEffect(login) {
+                    // 첫 실행 전이면 온보딩이 로그인까지 안내한다.
+                    if (login && Graph.settings.onboardingDone) nav.navigate(Routes.SETTINGS) { launchSingleTop = true }
+                    openLogin.value = false
+                }
             }
         }
     }
@@ -74,16 +82,22 @@ class MainActivity : ComponentActivity() {
         receive(intent)
     }
 
-    /** 공유로 받은 글: 주소가 있으면 그 기사를 가져오고, 없으면 글 자체를 읽기 화면으로. */
+    /** 공유로 받은 글: 주소가 있으면 그 기사를 가져오고, 없으면 글 자체를 읽기 화면으로. 뜻 창의 [로그인]이면 설정으로. */
     private fun receive(intent: Intent?) {
+        if (intent?.action == ACTION_LOGIN) {
+            openLogin.value = true
+            return
+        }
         if (intent?.action != Intent.ACTION_SEND) return
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return
         val url = URL.find(text)?.value
         if (url != null) sharedUrl.value = url else if (text.isNotBlank()) sharedText.value = text
     }
 
-    private companion object {
-        val URL = Regex("https?://\\S+")
+    companion object {
+        /** 다른 앱 위 뜻 창(reader/QuickLookActivity)의 [로그인]: ChatGPT 로그인이 있는 설정 화면으로. */
+        const val ACTION_LOGIN = "io.github.manig235.gloss.action.LOGIN"
+        private val URL = Regex("https?://\\S+")
     }
 }
 

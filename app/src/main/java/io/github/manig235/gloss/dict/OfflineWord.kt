@@ -29,12 +29,12 @@ data class OfflineWord(
     val pos: String? get() = senses.firstOrNull()?.pos
 
     /**
-     * 사전 뜻으로 만든 단어 정보(뜻·품사 = 첫 사전 뜻). 읽기 화면이 AI 뜻을 못 받았을 때 사전 뜻으로 저장하는 것과 같은 모양이다.
-     * 사전에 없으면 null.
+     * 사전 뜻으로 만든 단어 정보(뜻·품사 = 첫 사전 뜻, 발음기호 = 사전). 읽기 화면이 AI 뜻을 못 받았을 때 사전 뜻으로 저장하는 것과 같은 모양에
+     * 발음기호를 더했다 — 로그아웃 등으로 AI 세부(예문·유의어)가 없어도 단어장 카드에 발음이 남는다. 사전에 없으면 null.
      */
     fun toInfo(): WordInfo? {
         val first = senses.firstOrNull() ?: return null
-        return WordInfo(surface = surface, lemma = lemma, isPhrase = isPhrase, meaningKo = first.ko, pos = first.pos)
+        return WordInfo(surface = surface, lemma = lemma, isPhrase = isPhrase, meaningKo = first.ko, pos = first.pos, ipa = ipa)
     }
 
     companion object {

@@ -143,12 +143,13 @@ data class QuickMeaningUi(
         .put("ai", ai.name).put("error", error ?: JSONObject.NULL).put("needsLogin", needsLogin).put("detailsLoading", detailsLoading)
         .put("save", save?.name ?: JSONObject.NULL).put("canAdd", canAdd).put("canRemove", canRemove).put("addRequested", addRequested)
 
+    // hasDetails: 화면이 "AI 세부가 왔나"(스켈레톤을 거둘지)로 쓴다. 사전 뜻에는 발음기호가 처음부터 있어 유의어·반의어·예문으로만 본다.
     private fun infoJson(w: WordInfo): JSONObject = JSONObject()
         .put("surface", w.surface).put("lemma", w.lemma).put("isPhrase", w.isPhrase)
         .put("meaningKo", w.meaningKo).put("pos", w.pos ?: JSONObject.NULL).put("ipa", w.ipa ?: JSONObject.NULL)
         .put("synonyms", JSONArray(w.synonyms)).put("antonyms", JSONArray(w.antonyms))
         .put("exampleEn", w.exampleEn ?: JSONObject.NULL).put("exampleKo", w.exampleKo ?: JSONObject.NULL)
-        .put("hasDetails", w.hasDetails)
+        .put("hasDetails", w.synonyms.isNotEmpty() || w.antonyms.isNotEmpty() || !w.exampleEn.isNullOrBlank())
 }
 
 /**
@@ -298,12 +299,12 @@ class QuickMeaningSession(
             }
         }
         if (current(key)?.addRequested == true) save(key)
-        if (info.hasDetails) update(key) { it.copy(ai = QuickAi.DONE) } else details(key)
+        if (info.hasExtras) update(key) { it.copy(ai = QuickAi.DONE) } else details(key)
     }
 
     /**
-     * 발음·유의어·반의어·예문을 채운다. 단어장 카드에 아직 예문 등이 없으면(방금 넣은 카드 등) 카드에도 채운다(읽기 화면과 같다).
-     * 다른 글에서 넣어 이미 채워진 카드는 그 글의 뜻에 맞춘 것이라 건드리지 않는다.
+     * 발음·유의어·반의어·예문을 채운다. 단어장 카드에 아직 유의어·예문이 없으면(방금 넣은 카드 등) 카드에도 채운다(읽기 화면과 같다).
+     * 다른 글에서 넣어 이미 채워진 카드는 그 글의 뜻에 맞춘 것이라 건드리지 않는다. 발음기호는 사전 뜻에도 있어 기준으로 삼지 않는다.
      */
     private suspend fun details(key: Long) {
         val s = current(key) ?: return
@@ -312,7 +313,7 @@ class QuickMeaningSession(
         val full = withContext(io) { analyzer().details(base, s.text) }.copy(surface = s.text)
         writes.withLock {
             val card = inVocab
-            if (card != null && !card.info.hasDetails) withContext(io + NonCancellable) { vocab.updateDetails(card.info.lemma, full) }
+            if (card != null && !card.info.hasExtras) withContext(io + NonCancellable) { vocab.updateDetails(card.info.lemma, full) }
             update(key) { it.copy(info = full, ai = QuickAi.DONE) }
         }
     }
@@ -368,6 +369,9 @@ class QuickMeaningSession(
         lemmas.asSequence().filter { it.isNotBlank() }.distinct().firstNotNullOfOrNull { vocab.byLemma(it) }
 
     private fun current(key: Long): QuickMeaningUi? = _ui.value?.takeIf { it.key == key }
+
+    /** 유의어·반의어·예문이 있나(발음기호만 있는 사전 뜻과 구별한다). */
+    private val WordInfo.hasExtras: Boolean get() = synonyms.isNotEmpty() || antonyms.isNotEmpty() || !exampleEn.isNullOrBlank()
 
     private fun update(key: Long, f: (QuickMeaningUi) -> QuickMeaningUi) {
         _ui.update { u -> if (u != null && u.key == key) f(u) else u }

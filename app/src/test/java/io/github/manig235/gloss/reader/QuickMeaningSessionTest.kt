@@ -185,12 +185,19 @@ class QuickMeaningSessionTest {
         assertEquals("완화하다, 누그러뜨리다", dictOnly.info!!.meaningKo)
         assertEquals("/m/", dictOnly.ipa)
         assertTrue(dictOnly.canAdd)
+        // 로그인 전에 넣은 카드에도 사전 발음기호가 남는다.
+        s.add()
+        advanceUntilIdle()
+        assertEquals("/m/", Graph.vocab.byLemma("mitigate")!!.info.ipa)
+        assertNull(Graph.vocab.byLemma("mitigate")!!.info.exampleEn)
 
         ai.loggedIn = true
         s.retry()
         advanceUntilIdle()
         assertEquals(QuickAi.DONE, s.ui.value!!.ai)
         assertEquals("Example mitigate.", s.ui.value!!.info!!.exampleEn)
+        // 로그인 뒤 받은 예문은 발음만 있던 그 카드에도 채운다.
+        assertEquals("Example mitigate.", Graph.vocab.byLemma("mitigate")!!.info.exampleEn)
     }
 
     @Test fun failure_thenRetry() = runTest {
@@ -245,6 +252,9 @@ class QuickMeaningSessionTest {
         advanceUntilIdle()
         assertEquals(QuickAi.DETAILS, s.ui.value!!.ai)
         assertTrue(s.ui.value!!.detailsLoading)
+        // 사전 발음기호는 있지만 AI 세부(유의어·예문)는 아직 — PC 화면은 hasDetails로 스켈레톤을 보인다.
+        assertEquals("/m/", s.ui.value!!.info!!.ipa)
+        assertFalse(s.ui.value!!.toJson().getJSONObject("info").getBoolean("hasDetails"))
         s.add()
         advanceUntilIdle()
         assertEquals(SaveStatus.Created, s.ui.value!!.save)

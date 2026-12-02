@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 다른 앱 글 선택 메뉴에 보일 이름(reader/TextReaderActivity). -->
+    <!-- 다른 앱 글 선택 메뉴에 보일 이름(reader/QuickLookActivity). -->
     <string name="process_text_label">Gloss로 분석</string>
+    <!-- 퀵 패널 "Gloss" 버튼의 부제(안드로이드 10+, reader/QuickTileService). -->
+    <string name="quick_tile_subtitle">복사한 단어 뜻</string>
 </resources>

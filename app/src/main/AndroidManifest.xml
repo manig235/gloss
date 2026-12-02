@@ -29,25 +29,49 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- 아무 앱에서 글을 고르면 선택 메뉴에 "Gloss로 분석"(ACTION_PROCESS_TEXT). 그 앱 위에 읽기 화면을 띄운다. -->
+        <!-- 다른 앱에서 보낸 글의 입구(reader/QuickLookActivity). 반투명 창이라 보던 앱이 뒤에 그대로 보인다:
+             짧은 글은 그 위에 뜻 창, 긴 글은 읽기 화면(TextReaderActivity), 기사 링크는 메인 화면의 기사 가져오기.
+             - 글 선택 메뉴 "Gloss로 분석"(ACTION_PROCESS_TEXT, 활동 이름)
+             - "공유 → Gloss"(앱 목록 이름 "Gloss")와 공유 창 맨 윗줄 "Gloss로 분석"(바로 공유, res/xml/shortcuts.xml) — 바로 공유는 받는 화면에 SEND 필터가 있어야 뜬다.
+             - 앱 아이콘 길게 누르기의 "Gloss로 분석"·퀵 패널 버튼(QuickTileService): 복사한 글
+             최근 앱 목록에 남지 않고, 퀵 패널에서 새 작업으로 열려도 Gloss의 다른 화면을 앞으로 끌어오지 않는다(taskAffinity=""). -->
         <activity
-            android:name=".reader.TextReaderActivity"
+            android:name=".reader.QuickLookActivity"
             android:exported="true"
+            android:excludeFromRecents="true"
             android:label="@string/process_text_label"
-            android:windowSoftInputMode="adjustResize">
+            android:taskAffinity=""
+            android:theme="@style/Theme.Gloss.Overlay">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <!-- "공유 → Gloss": 기사 링크는 메인 화면의 기사 가져오기로 넘기고, 그 밖의 글은 그 앱 위 읽기 화면으로.
-                 공유 창 맨 윗줄 "Gloss로 분석"(res/xml/shortcuts.xml)도 이 화면으로 온다 — 바로 공유는 받는 화면에 이 필터가 있어야 뜬다. -->
             <intent-filter android:label="@string/app_name">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- 긴 글(문장 이상)의 읽기 화면. 입구(QuickLookActivity)만 연다. 그 작업 위에 뜨고 뒤로 가면 보던 앱으로. -->
+        <activity
+            android:name=".reader.TextReaderActivity"
+            android:exported="false"
+            android:label="@string/process_text_label"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- 퀵 패널 "Gloss" 버튼: 복사한 단어의 뜻 창(reader/QuickTileService). -->
+        <service
+            android:name=".reader.QuickTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_gloss"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- 배너 광고 앱 ID(build.gradle.kts의 gloss.admob.appId). 광고를 끈 빌드는 빈 값이고 광고 SDK도 없어 쓰이지 않는다. -->
         <meta-data

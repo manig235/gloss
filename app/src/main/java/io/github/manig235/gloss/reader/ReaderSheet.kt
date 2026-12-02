@@ -147,37 +147,20 @@ private fun WordSection(p: WordPopup, paragraph: String, onAdd: () -> Unit, onRe
     }
     val showForm = !p.surface.equals(lemma, ignoreCase = true)
 
-    Row(verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(lemma, style = ReaderStyle.serif(28f, 34f, FontWeight.Bold), color = colors.foregroundNeutralPrimary, modifier = Modifier.weight(1f, fill = false))
-                SpeakButton(text = lemma, id = "word")
-            }
-            if (pos != null || ipa != null) {
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pos?.let { WantedContentBadge(text = it, size = ContentBadgeSize.XSmall, type = ContentBadgeType.Outlined) }
-                    ipa?.let { Text(it, style = typo.label1Regular, color = colors.foregroundNeutralTertiary) }
-                }
-            }
-            if (showForm) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "기사에서: ${p.surface}" + (formLabel?.let { " · $it" } ?: ""),
-                    style = typo.caption1Regular,
-                    color = colors.foregroundNeutralTertiary,
-                )
-            }
-        }
-        p.save?.takeIf { it != SaveStatus.NotSaved }?.let { SaveBadge(it, Modifier.padding(top = 6.dp, start = 8.dp)) }
-    }
+    WordHeader(
+        headword = lemma,
+        pos = pos,
+        ipa = ipa,
+        formLine = if (showForm) "기사에서: ${p.surface}" + (formLabel?.let { " · $it" } ?: "") else null,
+        save = p.save,
+    )
 
     Spacer(Modifier.height(16.dp))
     when {
         info != null -> WordDetails(info, p.detailsLoading, p.dict)
         p.dict != null -> {
             // 사전 뜻은 바로. 이 문장에서의 뜻은 AI가 이어서(실패하면 사전 뜻만 남는다).
-            DictMeaning(p.dict)
+            DictMeaning(p.dict.senses)
             Spacer(Modifier.height(12.dp))
             if (p.error != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -196,7 +179,7 @@ private fun WordSection(p: WordPopup, paragraph: String, onAdd: () -> Unit, onRe
             Text(p.error, style = typo.body2Medium, color = colors.foregroundNegativePrimary, modifier = Modifier.weight(1f))
             if (!p.needsLogin) WantedTextButton(text = "다시 시도", size = WantedTextButtonSize.MEDIUM, leadingDrawable = R.drawable.icon_normal_refresh, onClick = onRetry)
         }
-        else -> LookupLoading(p.isPhrase)
+        else -> LookupLoading(if (p.isPhrase) "이 문장에서의 숙어 뜻을 찾고 있어요" else "이 문장에서의 뜻을 찾고 있어요")
     }
 
     // "단어장에 추가"는 AI 뜻을 기다리지 않고 바로 보인다(먼저 누르면 뜻이 오는 대로 저장).
@@ -242,13 +225,43 @@ private fun WordSection(p: WordPopup, paragraph: String, onAdd: () -> Unit, onRe
     }
 }
 
-/** 폰 안 사전 뜻(품사별 한두 줄). */
+/**
+ * 단어 머리: 표제어(원형, 세리프) + 발음 듣기, 품사·발음기호, 형태 한 줄([formLine], 없으면 숨김), 오른쪽 단어장 배지.
+ * 읽기 화면 팝업과 뜻 창([QuickSheet])이 같이 쓴다.
+ */
 @Composable
-private fun DictMeaning(entry: io.github.manig235.gloss.dict.DictEntry) {
+internal fun WordHeader(headword: String, pos: String?, ipa: String?, formLine: String?, save: SaveStatus?, speakable: Boolean = true) {
+    val colors = DesignSystemTheme.colors
+    val typo = DesignSystemTheme.typography
+    Row(verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(headword, style = ReaderStyle.serif(28f, 34f, FontWeight.Bold), color = colors.foregroundNeutralPrimary, modifier = Modifier.weight(1f, fill = false))
+                if (speakable) SpeakButton(text = headword, id = "word")
+            }
+            if (pos != null || ipa != null) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pos?.let { WantedContentBadge(text = it, size = ContentBadgeSize.XSmall, type = ContentBadgeType.Outlined) }
+                    ipa?.let { Text(it, style = typo.label1Regular, color = colors.foregroundNeutralTertiary) }
+                }
+            }
+            if (formLine != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(formLine, style = typo.caption1Regular, color = colors.foregroundNeutralTertiary)
+            }
+        }
+        save?.takeIf { it != SaveStatus.NotSaved }?.let { SaveBadge(it, Modifier.padding(top = 6.dp, start = 8.dp)) }
+    }
+}
+
+/** 폰 안 사전 뜻(품사별 한두 줄, 첫 뜻은 굵게). 읽기 화면은 3개, 뜻 창은 4개까지. */
+@Composable
+internal fun DictMeaning(senses: List<io.github.manig235.gloss.dict.DictSense>, max: Int = 3) {
     val colors = DesignSystemTheme.colors
     val typo = DesignSystemTheme.typography
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        entry.senses.take(3).forEachIndexed { i, s ->
+        senses.take(max).forEachIndexed { i, s ->
             Row(verticalAlignment = Alignment.Top) {
                 s.pos?.let {
                     Text(it, style = typo.caption1Medium, color = colors.foregroundNeutralTertiary, modifier = Modifier.padding(top = 3.dp, end = 8.dp))
@@ -284,8 +297,16 @@ private fun WordDetails(info: WordInfo, detailsLoading: Boolean = false, dict: i
         }
     }
 
-    // 뜻은 먼저, 유의어·반의어·예문은 이어서(불러오는 동안 자리만).
-    if (detailsLoading && !info.hasDetails) {
+    WordExtras(info, detailsLoading)
+}
+
+/** 유의어·반의어·예문(불러오는 동안은 스켈레톤 자리만). 뜻 아래에 붙는다 — 읽기 화면 팝업과 뜻 창이 같이 쓴다. */
+@Composable
+internal fun WordExtras(info: WordInfo, detailsLoading: Boolean) {
+    val colors = DesignSystemTheme.colors
+    val typo = DesignSystemTheme.typography
+    // 뜻은 먼저, 유의어·반의어·예문은 이어서(불러오는 동안 자리만). 뜻 창의 사전 뜻에는 발음기호가 먼저 있어 hasDetails로 보지 않는다.
+    if (detailsLoading && info.synonyms.isEmpty() && info.antonyms.isEmpty() && info.exampleEn.isNullOrBlank()) {
         Spacer(Modifier.height(16.dp))
         WantedSkeletonText(widthRadio = 0.55f, modifier = Modifier.height(14.dp))
         Spacer(Modifier.height(10.dp))
@@ -328,7 +349,7 @@ private fun WordDetails(info: WordInfo, detailsLoading: Boolean = false, dict: i
 }
 
 @Composable
-private fun WordChips(label: String, words: List<String>) {
+internal fun WordChips(label: String, words: List<String>) {
     Row(verticalAlignment = Alignment.Top) {
         Text(
             label,
@@ -343,7 +364,7 @@ private fun WordChips(label: String, words: List<String>) {
 }
 
 @Composable
-private fun SaveBadge(s: SaveStatus, modifier: Modifier = Modifier) {
+internal fun SaveBadge(s: SaveStatus, modifier: Modifier = Modifier) {
     val brand = DesignSystemTheme.colors.foregroundBrandPrimary
     WantedContentBadge(
         text = when (s) {
@@ -361,8 +382,9 @@ private fun SaveBadge(s: SaveStatus, modifier: Modifier = Modifier) {
     )
 }
 
+/** 뜻을 찾는 동안의 자리(스켈레톤 + 한 줄 안내). */
 @Composable
-private fun LookupLoading(isPhrase: Boolean) {
+internal fun LookupLoading(message: String) {
     Column {
         WantedSkeletonText(widthRadio = 0.62f, modifier = Modifier.height(26.dp))
         Spacer(Modifier.height(12.dp))
@@ -374,7 +396,7 @@ private fun LookupLoading(isPhrase: Boolean) {
             WantedCircularProgressIndicator(Modifier.size(14.dp), color = DesignSystemTheme.colors.foregroundNeutralQuaternary)
             Spacer(Modifier.width(8.dp))
             Text(
-                if (isPhrase) "이 문장에서의 숙어 뜻을 찾고 있어요" else "이 문장에서의 뜻을 찾고 있어요",
+                message,
                 style = DesignSystemTheme.typography.caption1Regular,
                 color = DesignSystemTheme.colors.foregroundNeutralTertiary,
             )
@@ -475,7 +497,7 @@ const val SHEET_MAX_FRACTION = 0.64f
 
 /** 영어 읽어 주기 버튼(TTS). 읽는 중에 누르면 멈춘다. Montage에 스피커 아이콘이 없어 Material 아이콘을 쓴다. */
 @Composable
-private fun SpeakButton(text: String, id: String, label: String? = null) {
+internal fun SpeakButton(text: String, id: String, label: String? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val speaking by io.github.manig235.gloss.tts.Speaker.speaking.collectAsStateWithLifecycle()
     val active = speaking == id

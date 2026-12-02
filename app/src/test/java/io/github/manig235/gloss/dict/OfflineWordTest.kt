@@ -46,6 +46,8 @@ class OfflineWordTest {
         assertEquals("완화하다, 누그러뜨리다", info.meaningKo)
         assertEquals("v.", info.pos)
         assertEquals("mitigate", info.lemma)
+        // 발음기호도 사전 것을 넣는다(로그아웃이라 AI 세부가 없어도 카드에 발음이 남게).
+        assertEquals("/m/", info.ipa)
         // 문장 첫머리처럼 대문자로 보내도 같은 표제어.
         assertEquals("mitigate", OfflineWord.of("Mitigate").lemma)
         assertNull(OfflineWord.of("Mitigate").formLabel)

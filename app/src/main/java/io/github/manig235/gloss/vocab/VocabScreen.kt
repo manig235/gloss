@@ -346,46 +346,51 @@ private fun CardDetail(card: Card, onBack: () -> Unit, onDelete: () -> Unit, onO
                     WantedContentBadge(text = it, size = ContentBadgeSize.Small, type = ContentBadgeType.Outlined, color = ContentBadgeColor.Neutral)
                 }
                 if (info.isPhrase) WantedContentBadge(text = "숙어", size = ContentBadgeSize.Small, type = ContentBadgeType.Solid, color = ContentBadgeColor.Accent)
+                // 다른 앱에서 단어만 보내 넣은 카드: 출처(기사·책) 자리 대신(PC 단어장과 같은 말).
+                if (card.wordOnly) WantedContentBadge(text = "보낸 단어", size = ContentBadgeSize.Small, type = ContentBadgeType.Outlined, color = ContentBadgeColor.Neutral)
             }
             Spacer(Modifier.height(14.dp))
             Text(info.meaningKo, style = t.heading2Bold, color = c.foregroundBrandPrimary)
-            if (!card.answer.equals(info.lemma, ignoreCase = true)) {
-                Text("기사에서는 '${card.answer}' 형태로 나왔어요", style = t.label1Regular, color = c.foregroundNeutralTertiary, modifier = Modifier.padding(top = 4.dp))
+            card.formNote()?.let {
+                Text(it, style = t.label1Regular, color = c.foregroundNeutralTertiary, modifier = Modifier.padding(top = 4.dp))
             }
 
-            Section(if (card.source != null) "책 문장" else "기사 문장")
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.backgroundNeutralSecondary).padding(18.dp)) {
-                Text(
-                    highlighted(card.sentence, card.answerStart, card.answerEnd, SpanStyle(color = c.foregroundBrandPrimary, fontWeight = FontWeight.Bold)),
-                    style = t.body1ReadingRegular, color = c.foregroundNeutralPrimary,
-                )
-                val src = card.source
-                if (src != null) {
-                    // 책 카드: "Alice · 3장", 누르면 앱 안 읽기 화면에서 그 자리.
-                    Spacer(Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            src.label,
-                            style = t.caption1Medium, color = c.foregroundNeutralTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        WantedTextButton(text = "책에서 보기", onClick = { onOpenSource(src) })
-                    }
-                } else if (!card.articleTitle.isNullOrBlank() || !card.articleUrl.isNullOrBlank()) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            card.articleTitle ?: card.articleUrl.orEmpty(),
-                            style = t.caption1Medium, color = c.foregroundNeutralTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        card.articleUrl?.takeIf { it.isNotBlank() }?.let { url ->
-                            WantedTextButton(text = "기사 열기", onClick = {
-                                try {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                } catch (_: ActivityNotFoundException) {
-                                }
-                            })
+            // 다른 앱에서 단어만 보내 넣은 카드는 문장이 단어 그 자체라 문장 칸을 숨긴다(위에 "보낸 단어"·"보낸 형태").
+            card.sentenceTitle()?.let { title ->
+                Section(title)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.backgroundNeutralSecondary).padding(18.dp)) {
+                    Text(
+                        highlighted(card.sentence, card.answerStart, card.answerEnd, SpanStyle(color = c.foregroundBrandPrimary, fontWeight = FontWeight.Bold)),
+                        style = t.body1ReadingRegular, color = c.foregroundNeutralPrimary,
+                    )
+                    val src = card.source
+                    if (src != null) {
+                        // 책 카드: "Alice · 3장", 누르면 앱 안 읽기 화면에서 그 자리.
+                        Spacer(Modifier.height(12.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                src.label,
+                                style = t.caption1Medium, color = c.foregroundNeutralTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            WantedTextButton(text = "책에서 보기", onClick = { onOpenSource(src) })
+                        }
+                    } else if (!card.articleTitle.isNullOrBlank() || !card.articleUrl.isNullOrBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                card.articleTitle ?: card.articleUrl.orEmpty(),
+                                style = t.caption1Medium, color = c.foregroundNeutralTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            card.articleUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                                WantedTextButton(text = "기사 열기", onClick = {
+                                    try {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    } catch (_: ActivityNotFoundException) {
+                                    }
+                                })
+                            }
                         }
                     }
                 }
