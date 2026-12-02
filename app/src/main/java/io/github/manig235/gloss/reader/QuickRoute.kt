@@ -33,6 +33,9 @@ sealed interface QuickRoute {
          * 고른 글은 글 전체가 링크 하나일 때만 기사.
          */
         fun forSent(text: String?, anyUrl: Boolean): QuickRoute {
+            // 크롬 등은 고른 글을 공유할 때 그 자리로 가는 링크(…#:~:text=…)를 붙인다. 그 링크는 기사를 보내려는 게 아니라
+            // 고른 글의 출처라서, 떼고 남은 글(고른 글)로 판단한다. 링크만 왔으면 지금처럼 기사.
+            selectionWithoutHighlight(text)?.let { return forSent(it, anyUrl = false) }
             HomeLogic.articleLinkIn(text, anyUrl)?.let { return Article(it) }
             QuickText.clean(text)?.let { return Meaning(it, QuickSource.SENT) }
             return if (TextDoc.clean(text) == null) Empty(copied = false) else Reader(text!!)
@@ -44,6 +47,17 @@ sealed interface QuickRoute {
             if (t.isNullOrEmpty() || t.none { it.isLetter() }) return Empty(copied = true)
             QuickText.clean(t)?.let { return Meaning(it, QuickSource.COPIED) }
             return ConfirmCopied(t)
+        }
+
+        /** 고른 글 강조 링크(텍스트 조각 `:~:text=`가 든 주소). */
+        private val HIGHLIGHT_LINK = Regex("""\S*://\S*:~:text=\S*""")
+
+        /** 강조 링크가 붙은 공유면 링크와 감싼 따옴표를 뗀 고른 글, 아니면(또는 글자가 안 남으면) null. */
+        internal fun selectionWithoutHighlight(text: String?): String? {
+            if (text == null || ":~:text=" !in text) return null
+            val rest = HIGHLIGHT_LINK.replace(text, " ").trim()
+                .removeSurrounding("\"").removeSurrounding("“", "”").trim()
+            return rest.takeIf { r -> r.any { it.isLetter() } }
         }
 
         /** 복사한 긴 글을 "분석"으로 확인한 뒤: 글 전체가 링크 하나면 기사, 아니면 읽기 화면. */

@@ -28,6 +28,17 @@ class QuickRouteTest {
         assertEquals(QuickRoute.Article("https://www.bbc.com/news/1"), QuickRoute.forSent("https://www.bbc.com/news/1", anyUrl = false))
     }
 
+    @Test fun highlightLinkSharesTheSelection() {
+        // 크롬에서 고른 글을 공유하면 "고른 글" + 그 자리 강조 링크(#:~:text=)가 온다: 링크를 떼고 고른 글로 판단한다.
+        val word = "\"eroded\"\nhttps://www.nytimes.com/2026/12/01/climate/coast.html#:~:text=eroded"
+        assertEquals(QuickRoute.Meaning("eroded", QuickSource.SENT), QuickRoute.forSent(word, anyUrl = true))
+        val sentence = "“The coastline has eroded faster than expected this year.” https://ex.com/a#:~:text=The%20coastline,this%20year"
+        assertEquals(QuickRoute.Reader("The coastline has eroded faster than expected this year."), QuickRoute.forSent(sentence, anyUrl = true))
+        // 링크만 왔으면 지금처럼 기사, 강조 링크가 아닌 "제목 + 링크"도 그대로 기사.
+        assertEquals(QuickRoute.Article("https://ex.com/a#:~:text=foo"), QuickRoute.forSent("https://ex.com/a#:~:text=foo", anyUrl = true))
+        assertEquals(QuickRoute.Article("https://ex.com/a"), QuickRoute.forSent("Seas rise https://ex.com/a", anyUrl = true))
+    }
+
     @Test fun copiedText() {
         // 짧으면 바로 뜻 창(사전에 없으면 창 안에서 묻는다), 길거나 링크면 먼저 묻는다.
         assertEquals(QuickRoute.Meaning("serendipity", QuickSource.COPIED), QuickRoute.forCopied(" serendipity\n"))
